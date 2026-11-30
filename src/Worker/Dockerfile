@@ -1,0 +1,20 @@
+# Build context is src/ (the Worker references projects under modules/ and libs/):
+#   docker build -f src/Worker/Dockerfile src
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+WORKDIR /src
+
+# Restore first, so the package layer is cached until a project file changes.
+COPY Worker/Worker.csproj Worker/
+COPY modules/HomeAssistantBridge/HomeAssistantBridge.csproj modules/HomeAssistantBridge/
+COPY modules/HomeAssistantBridge.Abstractions/HomeAssistantBridge.Abstractions.csproj modules/HomeAssistantBridge.Abstractions/
+COPY libs/ConfigurationPlaceholders/ConfigurationPlaceholders.csproj libs/ConfigurationPlaceholders/
+RUN dotnet restore Worker/Worker.csproj
+
+COPY . .
+RUN dotnet publish Worker/Worker.csproj -c Release --no-restore -o /app
+
+FROM mcr.microsoft.com/dotnet/runtime:11.0
+WORKDIR /app
+COPY --from=build /app .
+USER $APP_UID
+ENTRYPOINT ["dotnet", "Worker.dll"]

@@ -44,32 +44,35 @@ services:
   otel-collector:
     image: otel/opentelemetry-collector
 
-  # api:
-  #   build:
-  #     context: ./Api
-  #   container_name: api
-  #   restart: unless-stopped
-  #   depends_on:
-  #     - postgres
-  #     - rabbitmq
-  #   environment:
-  #     ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
-  #     RabbitMq__Host: rabbitmq
-  #   ports:
-  #     - "5000:8080"
+  api:
+    build:
+      context: ./src
+      dockerfile: Api/Dockerfile
+    container_name: api
+    restart: unless-stopped
+    depends_on:
+      - postgres
+      - rabbitmq
+    environment:
+      HOME_ASSISTANT_API_KEY: ${HOME_ASSISTANT_API_KEY}
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      RabbitMq__Host: rabbitmq
+    ports:
+      - "5000:8080"
 
-  # worker:
-  #   build:
-  #     context: ./Worker
-  #   container_name: worker
-  #   restart: unless-stopped
-  #   depends_on:
-  #     - postgres
-  #     - rabbitmq
-  #   environment:
-  #     HOME_ASSISTANT_API_KEY: ${HOME_ASSISTANT_API_KEY}
-  #     ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
-  #     RabbitMq__Host: rabbitmq
+  worker:
+    build:
+      context: ./src
+      dockerfile: Worker/Dockerfile
+    container_name: worker
+    restart: unless-stopped
+    depends_on:
+      - postgres
+      - rabbitmq
+    environment:
+      HOME_ASSISTANT_API_KEY: ${HOME_ASSISTANT_API_KEY}
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      RabbitMq__Host: rabbitmq
 
   # frontend:
   #   build:
