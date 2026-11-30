@@ -15,10 +15,9 @@ var app = builder.Build();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-}
+// Enabled in every environment: the API only runs on the home network.
+app.MapOpenApi();
+app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "Homelab Platform API v1"));
 
 app.UseHttpsRedirection();
 
