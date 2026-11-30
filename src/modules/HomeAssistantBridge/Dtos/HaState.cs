@@ -16,5 +16,6 @@ internal sealed record HaApiStatus(
     [property: JsonPropertyName("message")] string? Message);
 
 [JsonSerializable(typeof(HaState))]
+[JsonSerializable(typeof(List<HaState>))]
 [JsonSerializable(typeof(HaApiStatus))]
 internal sealed partial class HaJsonContext : JsonSerializerContext;

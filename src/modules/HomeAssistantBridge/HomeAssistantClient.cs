@@ -42,6 +42,13 @@ internal sealed class HomeAssistantClient(HttpClient http)
             cancellationToken);
     }
 
+    /// <summary>
+    /// Calls <c>GET /api/states</c>: every entity known to Home Assistant, in one round trip.
+    /// </summary>
+    public async Task<IReadOnlyList<HaState>> GetStatesAsync(CancellationToken cancellationToken = default) =>
+        await SendAsync("api/states", HaJsonContext.Default.ListHaState, cancellationToken)
+            ?? throw new SensorReadException(SensorReadFailure.InvalidResponse, "Home Assistant states endpoint not found.");
+
     private async Task<T?> SendAsync<T>(
         string relativeUri,
         JsonTypeInfo<T> typeInfo,

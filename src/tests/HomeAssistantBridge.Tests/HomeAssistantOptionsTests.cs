@@ -1,3 +1,4 @@
+using HomeAssistantBridge.Abstractions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -44,6 +45,27 @@ public sealed class HomeAssistantOptionsTests
         });
 
         Assert.NotNull(sp.GetRequiredService<HomeAssistantClient>());
+        Assert.IsType<HomeAssistantSensorReader>(sp.GetRequiredService<ISensorReader>());
+    }
+
+    [Theory]
+    [InlineData("living_room_temperature")]
+    [InlineData("sensor.")]
+    [InlineData(".living_room")]
+    [InlineData("sensor.living room")]
+    [InlineData("")]
+    public void Rejects_sensor_map_values_that_are_not_entity_ids(string entityId)
+    {
+        var sp = Build(new()
+        {
+            ["HomeAssistant:BaseUrl"] = "https://ha.example.test",
+            ["HomeAssistant:Token"] = "abc",
+            ["HomeAssistant:Sensors:room.temp"] = entityId,
+        });
+
+        var ex = Assert.Throws<OptionsValidationException>(
+            () => sp.GetRequiredService<IOptions<HomeAssistantOptions>>().Value);
+        Assert.Contains("Sensors", ex.Message);
     }
 
     [Theory]
