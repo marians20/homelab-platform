@@ -27,6 +27,18 @@ internal static class HaStateMapper
             state.LastUpdated);
     }
 
+    public static HistoryPoint ToHistoryPoint(HaHistoryEntry entry)
+    {
+        var timestamp = entry.LastChanged ?? entry.LastUpdated
+            ?? throw new SensorReadException(
+                SensorReadFailure.InvalidResponse, "Home Assistant history entry has no timestamp.");
+
+        var status = ToStatus(entry.State);
+        var raw = status == SensorStatus.Ok ? entry.State : null;
+
+        return new HistoryPoint(timestamp, raw, ParseNumber(raw), status);
+    }
+
     internal static SensorStatus ToStatus(string? state) => state switch
     {
         null or "" => SensorStatus.Unknown,

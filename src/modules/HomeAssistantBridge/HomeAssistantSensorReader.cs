@@ -58,12 +58,40 @@ internal sealed class HomeAssistantSensorReader(
             .ToList();
     }
 
-    public Task<IReadOnlyList<HistoryPoint>> GetHistoryAsync(
+    /// <summary>
+    /// Returns the sensor's state changes between <paramref name="from"/> and <paramref name="to"/>,
+    /// oldest first. The first point is the state that was current at <paramref name="from"/>,
+    /// so its timestamp can be earlier than <paramref name="from"/>.
+    /// </summary>
+    public async Task<IReadOnlyList<HistoryPoint>> GetHistoryAsync(
         SensorId id,
         DateTimeOffset from,
         DateTimeOffset to,
-        CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException("Sensor history is not implemented yet (planned for phase 5).");
+        CancellationToken cancellationToken = default)
+    {
+        if (from >= to)
+        {
+            throw new ArgumentException($"'{nameof(from)}' ({from:O}) must be earlier than '{nameof(to)}' ({to:O}).", nameof(from));
+        }
+
+        var entityId = ResolveEntityId(id);
+
+        return await WithSensorId(id, async () =>
+        {
+            var entries = await client.GetHistoryAsync(entityId, from, to, cancellationToken);
+            if (entries.Count == 0)
+            {
+                // HA answers [] both for "no history" and "no such entity"; tell them apart like GetAsync does.
+                _ = await client.GetStateAsync(entityId, cancellationToken) ?? throw NotFound(id, entityId);
+                return (IReadOnlyList<HistoryPoint>)[];
+            }
+
+            return entries
+                .Select(HaStateMapper.ToHistoryPoint)
+                .OrderBy(p => p.Timestamp)
+                .ToList();
+        });
+    }
 
     private async Task<Dictionary<string, HaState>> FetchBulkAsync(CancellationToken cancellationToken)
     {

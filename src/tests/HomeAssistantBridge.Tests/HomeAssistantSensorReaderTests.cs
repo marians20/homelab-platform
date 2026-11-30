@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text;
 using HomeAssistantBridge.Abstractions;
-using Microsoft.Extensions.Options;
 
 namespace HomeAssistantBridge.Tests;
 
@@ -200,12 +199,5 @@ public sealed class HomeAssistantSensorReaderTests
 
         Assert.Equal(SensorReadFailure.NotFound, ex.Failure);
         Assert.Equal(new SensorId("ghost"), ex.SensorId);
-    }
-
-    private sealed class StaticOptionsMonitor(HomeAssistantOptions value) : IOptionsMonitor<HomeAssistantOptions>
-    {
-        public HomeAssistantOptions CurrentValue => value;
-        public HomeAssistantOptions Get(string? name) => value;
-        public IDisposable? OnChange(Action<HomeAssistantOptions, string?> listener) => null;
     }
 }
