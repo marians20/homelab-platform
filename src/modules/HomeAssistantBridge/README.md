@@ -1,0 +1,306 @@
+# HomeAssistantBridge
+
+Reads sensors from [Home Assistant](https://www.home-assistant.io/) through its REST API.
+It is a secondary (driven) adapter: the application depends only on the `ISensorReader` port and
+never sees Home Assistant types, entity ids or HTTP.
+
+```
+Core / Worker / Api ──► ISensorReader  (HomeAssistantBridge.Abstractions)
+                              ▲
+                              │ implements
+                HomeAssistantSensorReader  (HomeAssistantBridge)
+                              │
+                     HomeAssistantClient ──HTTPS──► Home Assistant /api/...
+```
+
+| Project | Contains | Who references it |
+|---|---|---|
+| `HomeAssistantBridge.Abstractions` | `ISensorReader`, `SensorId`, `SensorReading`, `HistoryPoint`, `SensorStatus`, `SensorReadException` | Any code that reads sensors |
+| `HomeAssistantBridge` | The adapter, its configuration, DI registration and health check | Only the composition root (`Program.cs`) |
+| `tests/HomeAssistantBridge.Tests` | Unit tests (no network needed) | — |
+
+## Quick start
+
+### 1. Create an access token in Home Assistant
+
+1. Preferably create a dedicated **non-admin** user for this service (Settings → People → Add person,
+   allow login). A leaked token then can't change your HA configuration.
+2. Log in as that user, open the profile (bottom left) → **Security** → **Long-lived access tokens** →
+   **Create token**. Copy it; it is shown only once.
+
+> Home Assistant may ban an IP address after repeated failed logins (`ip_ban_enabled` in `http:`).
+> If the token is wrong, stop the service after the first failed health check instead of letting it poll.
+
+### 2. Reference the projects
+
+```shell
+dotnet add <YourHost>.csproj reference modules/HomeAssistantBridge/HomeAssistantBridge.csproj
+```
+
+Projects that only *use* sensors should reference `HomeAssistantBridge.Abstractions` instead.
+
+### 3. Configure
+
+`appsettings.json`:
+
+```json
+{
+  "HomeAssistant": {
+    "BaseUrl": "https://manunu.go.ro",
+    "Token": "",
+    "TimeoutSeconds": 10,
+    "MaxRetries": 3,
+    "Sensors": {
+      "living-room.temperature": "sensor.living_room_temperature",
+      "living-room.humidity": "sensor.living_room_humidity",
+      "front-door": "binary_sensor.front_door"
+    }
+  }
+}
+```
+
+Never put the token in `appsettings.json`. Locally, use user secrets:
+
+```shell
+dotnet user-secrets --project Worker set "HomeAssistant:Token" "<token>"
+```
+
+In containers, use an environment variable (double underscore = section separator):
+
+```yaml
+environment:
+  HomeAssistant__Token: ${HOME_ASSISTANT_TOKEN}
+```
+
+### 4. Register
+
+```csharp
+using HomeAssistantBridge;
+
+builder.Services.AddHomeAssistantBridge();                       // ISensorReader
+builder.Services.AddHealthChecks().AddHomeAssistant();          // optional
+```
+
+`AddHomeAssistantBridge(sectionName)` accepts a different section name if needed.
+
+## Configuration reference
+
+| Key | Required | Default | Meaning |
+|---|---|---|---|
+| `BaseUrl` | yes | — | Absolute `http`/`https` URL of Home Assistant. A sub-path (`https://host/ha`) is supported. |
+| `Token` | yes | — | Long-lived access token. Keep it in user secrets / environment variables. |
+| `TimeoutSeconds` | no | `10` | Timeout of **one** HTTP attempt (1–120). |
+| `MaxRetries` | no | `3` | Retries for transient failures (1–10). |
+| `Sensors` | no | empty | Map of **logical sensor id → Home Assistant entity id**. Logical ids are case-insensitive. |
+
+The configuration is validated when the host starts. A missing token, a non-http(s) URL or a sensor
+value that is not an entity id (`domain.object_id`) stops the application with an
+`OptionsValidationException` naming the field.
+
+The `Sensors` map is read on every call, so edits to `appsettings.json` apply without a restart.
+`BaseUrl`, `Token` and the timeouts are read once at startup.
+
+### Why logical sensor ids?
+
+The application asks for `living-room.temperature`, not `sensor.living_room_temperature`. If you replace
+a device or rename an entity in Home Assistant, only the `Sensors` map changes. To find entity ids,
+open Home Assistant → Settings → Devices & services → **Entities**, or Developer tools → **States**.
+
+## Using `ISensorReader`
+
+Inject `ISensorReader` wherever sensors are needed:
+
+```csharp
+using HomeAssistantBridge.Abstractions;
+
+public sealed class ClimateService(ISensorReader sensors)
+{
+    public async Task<double?> GetLivingRoomTemperatureAsync(CancellationToken ct)
+    {
+        var reading = await sensors.GetAsync("living-room.temperature", ct);
+
+        return reading.Status == SensorStatus.Ok ? reading.NumericValue : null;
+    }
+}
+```
+
+`SensorId` converts implicitly from `string`, so `"living-room.temperature"` can be passed directly.
+
+### Current value of one sensor
+
+```csharp
+SensorReading r = await sensors.GetAsync("living-room.temperature", ct);
+// r.RawValue     "21.4"        value exactly as HA reports it (null if not Ok)
+// r.NumericValue 21.4          parsed number, null for non-numeric states like "on"
+// r.Unit         "°C"          from the unit_of_measurement attribute
+// r.Status       Ok | Unavailable | Unknown
+// r.LastChanged  when the value last changed
+// r.LastUpdated  when HA last refreshed the sensor
+```
+
+Home Assistant returns states as strings. Numbers are parsed with `.` as the decimal separator,
+whatever the machine's regional settings. Non-numeric states (`"on"`, `"home"`, `"heat"`) keep their
+`RawValue` and have `NumericValue == null`. `"unavailable"` and `"unknown"` are **not** errors: they
+come back as a reading with `Status` set and no value.
+
+### Several sensors at once
+
+```csharp
+IReadOnlyList<SensorReading> readings = await sensors.GetManyAsync(
+    ["living-room.temperature", "living-room.humidity", "front-door"], ct);
+```
+
+- Results are in the order requested; a sensor listed twice is fetched once.
+- Fewer than 4 distinct sensors: one request per sensor, in parallel. 4 or more: a single
+  `GET /api/states` returning every entity, filtered locally.
+- If any sensor is unmapped or missing in Home Assistant, the **whole call fails** (no partial results).
+
+### History
+
+```csharp
+var to = DateTimeOffset.UtcNow;
+IReadOnlyList<HistoryPoint> points = await sensors.GetHistoryAsync(
+    "living-room.temperature", to.AddHours(-24), to, ct);
+
+foreach (var p in points)
+{
+    Console.WriteLine($"{p.Timestamp:u} {p.RawValue} ({p.Status})");
+}
+```
+
+- One point per state change, oldest first.
+- The first point is the value that was current at `from`, so its timestamp can be earlier than `from`.
+- An empty list means "no changes in that range"; an unknown entity throws `NotFound`.
+- Home Assistant keeps history only for its recorder's `purge_keep_days` (10 days by default).
+- Long ranges can be slow; raise `TimeoutSeconds` if multi-week queries time out.
+
+## Error handling
+
+Every failure surfaces as `SensorReadException`. Its `Failure` property says why, and `SensorId` says
+which sensor (when applicable):
+
+| `Failure` | Cause | What to do |
+|---|---|---|
+| `NotConfigured` | Logical id not in `HomeAssistant:Sensors`. No request is sent. | Fix configuration. |
+| `NotFound` | Mapped entity does not exist in Home Assistant. | Fix the entity id. |
+| `Unauthorized` | 401/403: token missing, wrong or revoked. | Fix the token. Not retried. |
+| `Transient` | Network error, timeout, 5xx, 408, 429, or requests paused after repeated failures. | Try again later. `ex.IsTransient` is `true`. |
+| `InvalidResponse` | Unexpected status or body Home Assistant should not send. | Check HA version / proxy in between. |
+
+```csharp
+try
+{
+    var reading = await sensors.GetAsync("boiler.power", ct);
+}
+catch (SensorReadException ex) when (ex.IsTransient)
+{
+    logger.LogWarning("Home Assistant temporarily unreachable: {Message}", ex.Message);
+}
+catch (SensorReadException ex)
+{
+    logger.LogError(ex, "Sensor {Sensor} misconfigured ({Failure})", ex.SensorId, ex.Failure);
+}
+```
+
+Cancelling the `CancellationToken` throws the usual `OperationCanceledException`, not
+`SensorReadException`. Passing `from >= to` to `GetHistoryAsync` throws `ArgumentException`.
+
+## Retries and timeouts
+
+Each request goes through the standard .NET resilience pipeline, tuned for one home server:
+
+- **Per-attempt timeout:** `TimeoutSeconds`.
+- **Retries:** up to `MaxRetries`, with exponential backoff (about 1 s, 2 s, 4 s, plus jitter), for
+  network errors, timeouts, 5xx, 408 and 429 (honouring `Retry-After`). 401/403 and 404 are not retried.
+- **Total timeout:** all attempts plus backoff; computed from the two settings above.
+- **Circuit breaker:** when at least half of 5 or more recent attempts fail, requests are paused for
+  15 seconds and fail immediately as `Transient`, so an offline Home Assistant isn't hammered.
+
+The settings live in `ServiceCollectionExtensions.ConfigureResilience`.
+
+## Health check
+
+```csharp
+builder.Services.AddHealthChecks().AddHomeAssistant(
+    name: "home-assistant",
+    failureStatus: HealthStatus.Unhealthy,
+    tags: ["external"],
+    timeout: TimeSpan.FromSeconds(30));
+
+app.MapHealthChecks("/health");   // in a web host
+```
+
+It calls `GET /api/`. On failure, the result's `Data["failure"]` holds the `SensorReadFailure` name
+(e.g. `Unauthorized`). Calls go through the retry pipeline, so give the check a timeout that allows for
+retries.
+
+## Example: Worker polling
+
+`Worker` uses the module to poll sensors and log readings. It adds its own section listing which
+logical sensors to poll:
+
+```json
+{
+  "HomeAssistant": {
+    "BaseUrl": "https://manunu.go.ro",
+    "Sensors": { "living-room.temperature": "sensor.living_room_temperature" }
+  },
+  "SensorPolling": {
+    "IntervalSeconds": 30,
+    "Sensors": [ "living-room.temperature" ]
+  }
+}
+```
+
+```shell
+dotnet user-secrets --project Worker set "HomeAssistant:Token" "<token>"
+dotnet run --project Worker
+```
+
+On startup it logs the health check result, then one line per sensor per interval:
+
+```
+Health check home-assistant: Healthy - Home Assistant API is reachable.
+Sensor living-room.temperature = 21.4 °C (Ok, changed 2026-11-30 09:12:44Z)
+```
+
+Transient failures are logged as warnings and retried at the next interval. Configuration
+problems (bad token, unmapped or unknown sensor) are logged as errors.
+
+To check a token by hand:
+
+```shell
+curl -H "Authorization: Bearer $TOKEN" https://manunu.go.ro/api/
+# {"message":"API running."}
+curl -H "Authorization: Bearer $TOKEN" https://manunu.go.ro/api/states/sensor.living_room_temperature
+```
+
+## Testing
+
+```shell
+dotnet test tests/HomeAssistantBridge.Tests
+```
+
+The tests use a fake HTTP handler and never touch the network. The sample Home Assistant
+responses are written from the documented API format; replace them with responses captured from your
+instance (look for `TODO` in the test files) to pin the real format.
+
+## Home Assistant endpoints used
+
+| Call | Endpoint |
+|---|---|
+| Health check | `GET /api/` |
+| `GetAsync`, `GetManyAsync` (< 4 sensors) | `GET /api/states/{entity_id}` |
+| `GetManyAsync` (≥ 4 sensors) | `GET /api/states` |
+| `GetHistoryAsync` | `GET /api/history/period/{from}?filter_entity_id=…&end_time=…&minimal_response&no_attributes` |
+
+All requests send `Authorization: Bearer <Token>`. The adapter only reads; it never calls services or
+changes state in Home Assistant.
+
+## Limitations and possible extensions
+
+- **Polling only.** For near-real-time changes, Home Assistant's WebSocket API (`subscribe_events`
+  for `state_changed`) could feed a separate push-style port.
+- **No caching.** If several consumers poll the same sensors, a short-lived cache decorator around
+  `ISensorReader` would cut requests.
+- **One entity per history call.** History for several sensors at once would need a bulk variant.
