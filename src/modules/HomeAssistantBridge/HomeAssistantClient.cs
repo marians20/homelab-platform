@@ -1,0 +1,105 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using HomeAssistantBridge.Abstractions;
+using HomeAssistantBridge.Dtos;
+
+namespace HomeAssistantBridge;
+
+/// <summary>
+/// Thin typed client over the Home Assistant REST API.
+/// Base address, bearer token and timeout are configured in
+/// <see cref="ServiceCollectionExtensions.AddHomeAssistantBridge"/>.
+/// Every failure is surfaced as <see cref="SensorReadException"/>.
+/// </summary>
+internal sealed class HomeAssistantClient(HttpClient http)
+{
+    /// <summary>
+    /// Calls <c>GET /api/</c>. Returns normally when the API is up and the token is accepted.
+    /// </summary>
+    public async Task PingAsync(CancellationToken cancellationToken = default)
+    {
+        var status = await SendAsync("api/", HaJsonContext.Default.HaApiStatus, cancellationToken)
+            ?? throw new SensorReadException(SensorReadFailure.NotFound, "Home Assistant API endpoint not found.");
+
+        if (status.Message is null)
+        {
+            throw new SensorReadException(
+                SensorReadFailure.InvalidResponse, "Home Assistant API status response had no message.");
+        }
+    }
+
+    /// <summary>
+    /// Calls <c>GET /api/states/{entityId}</c>. Returns <c>null</c> if the entity does not exist.
+    /// </summary>
+    public Task<HaState?> GetStateAsync(string entityId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(entityId);
+        return SendAsync(
+            $"api/states/{Uri.EscapeDataString(entityId)}",
+            HaJsonContext.Default.HaState,
+            cancellationToken);
+    }
+
+    private async Task<T?> SendAsync<T>(
+        string relativeUri,
+        JsonTypeInfo<T> typeInfo,
+        CancellationToken cancellationToken)
+        where T : class
+    {
+        HttpResponseMessage response;
+        try
+        {
+            response = await http.GetAsync(relativeUri, cancellationToken);
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // HttpClient.Timeout elapsed (not a caller cancellation).
+            throw new SensorReadException(
+                SensorReadFailure.Transient, $"Home Assistant request '{relativeUri}' timed out.", innerException: ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new SensorReadException(
+                SensorReadFailure.Transient, $"Home Assistant request '{relativeUri}' failed: {ex.Message}", innerException: ex);
+        }
+
+        using (response)
+        {
+            switch (response.StatusCode)
+            {
+                case HttpStatusCode.NotFound:
+                    return null;
+                case HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden:
+                    throw new SensorReadException(
+                        SensorReadFailure.Unauthorized,
+                        $"Home Assistant rejected the access token ({(int)response.StatusCode}). Check HomeAssistant:Token.");
+                case >= HttpStatusCode.InternalServerError
+                    or HttpStatusCode.RequestTimeout
+                    or HttpStatusCode.TooManyRequests:
+                    throw new SensorReadException(
+                        SensorReadFailure.Transient,
+                        $"Home Assistant returned {(int)response.StatusCode} for '{relativeUri}'.");
+                case var code when !response.IsSuccessStatusCode:
+                    throw new SensorReadException(
+                        SensorReadFailure.InvalidResponse,
+                        $"Home Assistant returned unexpected status {(int)code} for '{relativeUri}'.");
+            }
+
+            try
+            {
+                return await response.Content.ReadFromJsonAsync(typeInfo, cancellationToken)
+                    ?? throw new SensorReadException(
+                        SensorReadFailure.InvalidResponse, $"Home Assistant returned an empty body for '{relativeUri}'.");
+            }
+            catch (JsonException ex)
+            {
+                throw new SensorReadException(
+                    SensorReadFailure.InvalidResponse,
+                    $"Home Assistant returned malformed JSON for '{relativeUri}'.",
+                    innerException: ex);
+            }
+        }
+    }
+}
