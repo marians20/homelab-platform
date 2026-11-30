@@ -4,6 +4,7 @@
     <Project Path="modules/HomeAssistantBridge/HomeAssistantBridge.csproj" />
   </Folder>
   <Folder Name="/Tests/">
+    <Project Path="tests/Api.Tests/Api.Tests.csproj" />
     <Project Path="tests/HomeAssistantBridge.Tests/HomeAssistantBridge.Tests.csproj" />
   </Folder>
   <Project Path="Api/Api.csproj" />
