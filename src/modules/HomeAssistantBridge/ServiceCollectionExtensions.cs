@@ -1,6 +1,8 @@
 using System.Net.Http.Headers;
 using HomeAssistantBridge.Abstractions;
+using HomeAssistantBridge.WebSockets;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 
@@ -40,6 +42,11 @@ public static class ServiceCollectionExtensions
                 ConfigureResilience(resilience, sp.GetRequiredService<IOptions<HomeAssistantOptions>>().Value));
 
         services.AddTransient<ISensorReader, HomeAssistantSensorReader>();
+
+        // One shared WebSocket connection for registry queries; disposed with the container.
+        services.TryAddSingleton<IWebSocketConnectionFactory, ClientWebSocketConnectionFactory>();
+        services.TryAddSingleton<HomeAssistantWebSocketClient>();
+        services.AddTransient<IDeviceCatalog, HomeAssistantDeviceCatalog>();
 
         return services;
     }
