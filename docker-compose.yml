@@ -1,0 +1,85 @@
+services:
+
+  postgres:
+    image: postgres:18
+    container_name: postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+
+  seq:
+    image: datalust/seq:latest
+    container_name: seq
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+    ports:
+      - "5341:80"
+    volumes:
+      - seq-data:/data
+
+  grafana:
+    image: grafana/grafana
+
+  otel-collector:
+    image: otel/opentelemetry-collector
+
+  # api:
+  #   build:
+  #     context: ./Api
+  #   container_name: api
+  #   restart: unless-stopped
+  #   depends_on:
+  #     - postgres
+  #     - rabbitmq
+  #   environment:
+  #     ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+  #     RabbitMq__Host: rabbitmq
+  #   ports:
+  #     - "5000:8080"
+
+  # worker:
+  #   build:
+  #     context: ./Worker
+  #   container_name: worker
+  #   restart: unless-stopped
+  #   depends_on:
+  #     - postgres
+  #     - rabbitmq
+  #   environment:
+  #     ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+  #     RabbitMq__Host: rabbitmq
+
+  # frontend:
+  #   build:
+  #     context: ./frontend
+  #   container_name: frontend
+  #   restart: unless-stopped
+  #   depends_on:
+  #     - api
+  #   ports:
+  #     - "3000:80"
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
+  seq-data:
