@@ -32,6 +32,7 @@ services:
     restart: unless-stopped
     environment:
       ACCEPT_EULA: "Y"
+      SEQ_FIRSTRUN_NOAUTHENTICATION: "true"
     ports:
       - "5341:80"
     volumes:
@@ -66,6 +67,7 @@ services:
   #     - postgres
   #     - rabbitmq
   #   environment:
+  #     HOME_ASSISTANT_API_KEY: ${HOME_ASSISTANT_API_KEY}
   #     ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
   #     RabbitMq__Host: rabbitmq
 
