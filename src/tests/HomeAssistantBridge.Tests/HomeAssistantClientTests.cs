@@ -29,12 +29,13 @@ public sealed class HomeAssistantClientTests
         string baseUrl = "https://ha.example.test",
         int timeoutSeconds = 10)
     {
-        var http = new HttpClient(handler);
+        // No resilience pipeline here: these tests cover the client's own mapping.
+        // HttpClient.Timeout stands in for any timeout surfacing as OperationCanceledException.
+        var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(timeoutSeconds) };
         ServiceCollectionExtensions.ConfigureHttpClient(http, new HomeAssistantOptions
         {
             BaseUrl = new Uri(baseUrl),
             Token = "test-token",
-            TimeoutSeconds = timeoutSeconds,
         });
         return (new HomeAssistantClient(http), handler);
     }

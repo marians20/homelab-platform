@@ -25,6 +25,12 @@ public sealed class HomeAssistantOptions
     [Range(1, 120)]
     public int TimeoutSeconds { get; set; } = 10;
 
+    /// <summary>
+    /// How many times a transient failure (network error, timeout, 5xx, 408, 429) is retried,
+    /// with exponential backoff. Authentication errors and 404s are never retried.
+    /// </summary>
+    [Range(1, 10)]
+    public int MaxRetries { get; set; } = 3;
 
     /// <summary>
     /// Map of logical sensor id → Home Assistant entity id,

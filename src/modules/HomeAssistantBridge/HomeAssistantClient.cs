@@ -4,6 +4,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using HomeAssistantBridge.Abstractions;
 using HomeAssistantBridge.Dtos;
+using Polly.CircuitBreaker;
+using Polly.Timeout;
 
 namespace HomeAssistantBridge;
 
@@ -65,6 +67,20 @@ internal sealed class HomeAssistantClient(HttpClient http)
             // HttpClient.Timeout elapsed (not a caller cancellation).
             throw new SensorReadException(
                 SensorReadFailure.Transient, $"Home Assistant request '{relativeUri}' timed out.", innerException: ex);
+        }
+        catch (TimeoutRejectedException ex)
+        {
+            throw new SensorReadException(
+                SensorReadFailure.Transient,
+                $"Home Assistant request '{relativeUri}' timed out after all retries.",
+                innerException: ex);
+        }
+        catch (BrokenCircuitException ex)
+        {
+            throw new SensorReadException(
+                SensorReadFailure.Transient,
+                $"Home Assistant is failing repeatedly; requests are paused briefly (circuit open). '{relativeUri}' was not sent.",
+                innerException: ex);
         }
         catch (HttpRequestException ex)
         {
