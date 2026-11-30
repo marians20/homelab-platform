@@ -9,3 +9,8 @@ GET {{Api_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+GET {{Api_HostAddress}}/api/v1/devices
+Accept: application/json
+
+###
