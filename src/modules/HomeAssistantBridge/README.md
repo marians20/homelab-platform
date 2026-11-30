@@ -1,21 +1,24 @@
 # HomeAssistantBridge
 
-Reads sensors from [Home Assistant](https://www.home-assistant.io/) through its REST API.
-It is a secondary (driven) adapter: the application depends only on the `ISensorReader` port and
-never sees Home Assistant types, entity ids or HTTP.
+Reads sensors from [Home Assistant](https://www.home-assistant.io/) through its REST API, and lists
+its devices through its WebSocket API. It is a secondary (driven) adapter: the application depends only
+on the `ISensorReader` and `IDeviceCatalog` ports and never sees HTTP, WebSockets or Home Assistant types.
 
 ```
-Core / Worker / Api ──► ISensorReader  (HomeAssistantBridge.Abstractions)
-                              ▲
-                              │ implements
-                HomeAssistantSensorReader  (HomeAssistantBridge)
-                              │
-                     HomeAssistantClient ──HTTPS──► Home Assistant /api/...
+Core / Worker / Api ──► ISensorReader            IDeviceCatalog      (HomeAssistantBridge.Abstractions)
+                              ▲                        ▲
+                              │ implements             │ implements
+                HomeAssistantSensorReader   HomeAssistantDeviceCatalog   (HomeAssistantBridge)
+                              │                        │
+                     HomeAssistantClient    HomeAssistantWebSocketClient
+                              │ HTTPS                  │ WSS
+                              ▼                        ▼
+                  Home Assistant /api/...    Home Assistant /api/websocket
 ```
 
 | Project | Contains | Who references it |
 |---|---|---|
-| `HomeAssistantBridge.Abstractions` | `ISensorReader`, `SensorId`, `SensorReading`, `HistoryPoint`, `SensorStatus`, `SensorReadException` | Any code that reads sensors |
+| `HomeAssistantBridge.Abstractions` | `ISensorReader`, `IDeviceCatalog`, `SensorId`, `SensorReading`, `HistoryPoint`, `SensorStatus`, `Device`, `DeviceEntity`, `SensorReadException` | Any code that reads sensors or lists devices |
 | `HomeAssistantBridge` | The adapter, its configuration, DI registration and health check | Only the composition root (`Program.cs`) |
 | `tests/HomeAssistantBridge.Tests` | Unit tests (no network needed) | — |
 
@@ -77,7 +80,7 @@ environment:
 ```csharp
 using HomeAssistantBridge;
 
-builder.Services.AddHomeAssistantBridge();                       // ISensorReader
+builder.Services.AddHomeAssistantBridge();                       // ISensorReader, IDeviceCatalog
 builder.Services.AddHealthChecks().AddHomeAssistant();          // optional
 ```
 
@@ -205,9 +208,72 @@ catch (SensorReadException ex)
 Cancelling the `CancellationToken` throws the usual `OperationCanceledException`, not
 `SensorReadException`. Passing `from >= to` to `GetHistoryAsync` throws `ArgumentException`.
 
+## Listing devices (`IDeviceCatalog`)
+
+Home Assistant's REST API only knows entities. Devices (a thermostat exposing temperature, humidity
+and battery entities) are only available through its WebSocket API, which `IDeviceCatalog` uses.
+Use it to discover entity ids to put in `HomeAssistant:Sensors`:
+
+```csharp
+public sealed class DeviceReport(IDeviceCatalog catalog)
+{
+    public async Task PrintAsync(CancellationToken ct)
+    {
+        foreach (var device in await catalog.ListDevicesAsync(ct))
+        {
+            Console.WriteLine($"{device.Name} ({device.Manufacturer} {device.Model}) in {device.Area ?? "no area"}");
+
+            foreach (var e in device.Entities.Where(e => e.Domain == "sensor"))
+            {
+                Console.WriteLine($"    {e.EntityId} = {e.State} {e.Unit} [{e.DeviceClass}]");
+            }
+        }
+    }
+}
+```
+
+```
+Living room thermostat (Acme T-1000) in Living room
+    sensor.thermostat_humidity = 48 % [humidity]
+    sensor.thermostat_temperature = 21.4 °C [temperature]
+```
+
+- `Device`: `Id`, `Name` (your override if set), `Manufacturer`, `Model`, `Area` (room name), `Entities`.
+- `DeviceEntity`: `EntityId`, `Name`, `Domain` (`sensor`, `binary_sensor`, `switch`, …), `DeviceClass`
+  (`temperature`, `door`, …), `Unit`, current `State`.
+- Disabled devices and disabled entities are left out. Entities without a device (helpers, templates)
+  are not listed.
+- Devices are ordered by area, then name; devices without an area come last.
+- Unlike `ISensorReader`, results contain Home Assistant's own ids. That is the point of discovery;
+  keep the rest of the application on logical sensor ids.
+
+> The device, entity and area registry commands may require an **admin** user's token, depending on
+> your Home Assistant version. A non-admin token then fails with `Unauthorized` and a hint saying so.
+
+### How the WebSocket client works
+
+`HomeAssistantWebSocketClient` (internal) opens one connection to `wss://<host>/api/websocket`
+(`ws://` for an `http` base URL) on first use and shares it between all callers:
+
+1. Home Assistant sends `auth_required`; the client answers with the token; `auth_ok` or
+   `auth_invalid` (→ `Unauthorized`) follows.
+2. Each command gets a unique, increasing `id`. Several commands can run at once; a background loop
+   routes each `result` back to its caller. `ListDevicesAsync` sends its four commands
+   (`config/device_registry/list`, `config/entity_registry/list`, `config/area_registry/list`,
+   `get_states`) in parallel over the same connection.
+3. Each command, including connecting when needed, is limited to `TimeoutSeconds` (→ `Transient`).
+4. If the connection drops, waiting commands fail as `Transient` and the next command reconnects.
+   There is no automatic retry over WebSocket; call again.
+5. The connection is closed when the DI container is disposed (application shutdown).
+
+Error results map to `SensorReadFailure` by Home Assistant's error code: `unauthorized`/`not_allowed`
+→ `Unauthorized`, `not_found` → `NotFound`, `timeout`/`unknown_error`/`home_assistant_error` →
+`Transient`, anything else (e.g. `unknown_command`) → `InvalidResponse`.
+
 ## Retries and timeouts
 
-Each request goes through the standard .NET resilience pipeline, tuned for one home server:
+Each REST request goes through the standard .NET resilience pipeline, tuned for one home server
+(WebSocket commands only have the per-command timeout described above):
 
 - **Per-attempt timeout:** `TimeoutSeconds`.
 - **Retries:** up to `MaxRetries`, with exponential backoff (about 1 s, 2 s, 4 s, plus jitter), for
@@ -267,6 +333,10 @@ Sensor living-room.temperature = 21.4 °C (Ok, changed 2026-11-30 09:12:44Z)
 Transient failures are logged as warnings and retried at the next interval. Configuration
 problems (bad token, unmapped or unknown sensor) are logged as errors.
 
+To find entity ids, set `"ListDevicesOnStartup": true` under `SensorPolling`. The Worker then logs every
+device and its entities once at startup (see [Listing devices](#listing-devices-idevicecatalog)); this
+works even while `SensorPolling:Sensors` is still empty.
+
 To check a token by hand:
 
 ```shell
@@ -281,7 +351,7 @@ curl -H "Authorization: Bearer $TOKEN" https://manunu.go.ro/api/states/sensor.li
 dotnet test tests/HomeAssistantBridge.Tests
 ```
 
-The tests use a fake HTTP handler and never touch the network. The sample Home Assistant
+The tests use a fake HTTP handler and an in-memory fake of the WebSocket API, and never touch the network. The sample Home Assistant
 responses are written from the documented API format; replace them with responses captured from your
 instance (look for `TODO` in the test files) to pin the real format.
 
@@ -293,14 +363,16 @@ instance (look for `TODO` in the test files) to pin the real format.
 | `GetAsync`, `GetManyAsync` (< 4 sensors) | `GET /api/states/{entity_id}` |
 | `GetManyAsync` (≥ 4 sensors) | `GET /api/states` |
 | `GetHistoryAsync` | `GET /api/history/period/{from}?filter_entity_id=…&end_time=…&minimal_response&no_attributes` |
+| `ListDevicesAsync` | WebSocket `/api/websocket`: `config/device_registry/list`, `config/entity_registry/list`, `config/area_registry/list`, `get_states` |
 
-All requests send `Authorization: Bearer <Token>`. The adapter only reads; it never calls services or
-changes state in Home Assistant.
+REST requests send `Authorization: Bearer <Token>`; the WebSocket connection sends the same token in
+its `auth` message. The adapter only reads; it never calls services or changes state in Home Assistant.
 
 ## Limitations and possible extensions
 
-- **Polling only.** For near-real-time changes, Home Assistant's WebSocket API (`subscribe_events`
-  for `state_changed`) could feed a separate push-style port.
+- **Polling only.** For near-real-time changes, the WebSocket client could subscribe to
+  `state_changed` events (`subscribe_events`) and feed a separate push-style port. It currently
+  ignores events.
 - **No caching.** If several consumers poll the same sensors, a short-lived cache decorator around
   `ISensorReader` would cut requests.
 - **One entity per history call.** History for several sensors at once would need a bulk variant.

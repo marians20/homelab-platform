@@ -27,5 +27,8 @@ internal sealed record HaHistoryEntry(
 [JsonSerializable(typeof(HaState))]
 [JsonSerializable(typeof(List<HaState>))]
 [JsonSerializable(typeof(List<List<HaHistoryEntry>>))]
+[JsonSerializable(typeof(List<HaDeviceEntry>))]
+[JsonSerializable(typeof(List<HaEntityEntry>))]
+[JsonSerializable(typeof(List<HaAreaEntry>))]
 [JsonSerializable(typeof(HaApiStatus))]
 internal sealed partial class HaJsonContext : JsonSerializerContext;

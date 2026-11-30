@@ -12,4 +12,7 @@ public sealed class SensorPollingOptions
 
     /// <summary>Logical sensor ids, as configured under <c>HomeAssistant:Sensors</c>.</summary>
     public List<string> Sensors { get; set; } = [];
+
+    /// <summary>Logs every device and entity once at startup, to help fill in <c>HomeAssistant:Sensors</c>.</summary>
+    public bool ListDevicesOnStartup { get; set; }
 }
