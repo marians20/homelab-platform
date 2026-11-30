@@ -1,10 +1,14 @@
 <Solution>
+  <Folder Name="/Libs/">
+    <Project Path="libs/ConfigurationPlaceholders/ConfigurationPlaceholders.csproj" />
+  </Folder>
   <Folder Name="/Modules/">
     <Project Path="modules/HomeAssistantBridge.Abstractions/HomeAssistantBridge.Abstractions.csproj" />
     <Project Path="modules/HomeAssistantBridge/HomeAssistantBridge.csproj" />
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="tests/Api.Tests/Api.Tests.csproj" />
+    <Project Path="tests/ConfigurationPlaceholders.Tests/ConfigurationPlaceholders.Tests.csproj" />
     <Project Path="tests/HomeAssistantBridge.Tests/HomeAssistantBridge.Tests.csproj" />
   </Folder>
   <Project Path="Api/Api.csproj" />

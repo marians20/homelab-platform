@@ -50,7 +50,7 @@ Projects that only *use* sensors should reference `HomeAssistantBridge.Abstracti
 {
   "HomeAssistant": {
     "BaseUrl": "https://manunu.go.ro",
-    "Token": "",
+    "Token": "${HOME_ASSISTANT_API_KEY}",
     "TimeoutSeconds": 10,
     "MaxRetries": 3,
     "Sensors": {
@@ -62,18 +62,17 @@ Projects that only *use* sensors should reference `HomeAssistantBridge.Abstracti
 }
 ```
 
-Never put the token in `appsettings.json`. Locally, use user secrets:
+Never put the real token in `appsettings.json`. `${HOME_ASSISTANT_API_KEY}` is a placeholder, replaced at
+startup with that environment variable by the ConfigurationPlaceholders library
+(`builder.Configuration.AddEnvironmentPlaceholders()`, see [its README](../../libs/ConfigurationPlaceholders/README.md)):
 
 ```shell
-dotnet user-secrets --project Worker set "HomeAssistant:Token" "<token>"
+export HOME_ASSISTANT_API_KEY="<token>"
 ```
 
-In containers, use an environment variable (double underscore = section separator):
-
-```yaml
-environment:
-  HomeAssistant__Token: ${HOME_ASSISTANT_TOKEN}
-```
+If the variable is not set, the token is empty and startup fails with "The Token field is required".
+User secrets (`dotnet user-secrets --project Worker set "HomeAssistant:Token" "<token>"`) still work and
+take precedence over the placeholder.
 
 ### 4. Register
 
@@ -319,7 +318,7 @@ logical sensors to poll:
 ```
 
 ```shell
-dotnet user-secrets --project Worker set "HomeAssistant:Token" "<token>"
+export HOME_ASSISTANT_API_KEY="<token>"
 dotnet run --project Worker
 ```
 

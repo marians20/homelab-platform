@@ -1,7 +1,9 @@
+using ConfigurationPlaceholders;
 using HomeAssistantBridge;
 using Worker;
 
 var builder = Host.CreateApplicationBuilder(args);
+builder.Configuration.AddEnvironmentPlaceholders();
 
 builder.Services.AddHomeAssistantBridge();
 builder.Services.AddHealthChecks().AddHomeAssistant(timeout: TimeSpan.FromSeconds(30));
