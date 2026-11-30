@@ -1,6 +1,8 @@
+using ConfigurationPlaceholders;
 using HomeAssistantBridge;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Configuration.AddEnvironmentPlaceholders();
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
