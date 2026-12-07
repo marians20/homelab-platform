@@ -160,6 +160,41 @@ public sealed class HomeAssistantSensorReaderTests
         Assert.Equal(new SensorId("ghost"), ex.SensorId);
     }
 
+    [Fact]
+    public async Task GetManyAsync_resolves_unconfigured_ids_through_the_entity_maps()
+    {
+        var map = new FakeSensorEntityMap(new() { ["catalog.humidity"] = "sensor.living_room_humidity" });
+        var (reader, _) = Create(maps: [map]);
+
+        var readings = await reader.GetManyAsync(["living-room.temperature", "catalog.humidity"]);
+
+        Assert.Equal([21.4, 48], readings.Select(r => r.NumericValue));
+        Assert.Equal([new SensorId("catalog.humidity")], Assert.Single(map.Calls));
+    }
+
+    [Fact]
+    public async Task GetAsync_configuration_wins_over_the_entity_maps()
+    {
+        var map = new FakeSensorEntityMap(new() { ["living-room.temperature"] = "sensor.unrelated" });
+        var (reader, _) = Create(maps: [map]);
+
+        var reading = await reader.GetAsync("living-room.temperature");
+
+        Assert.Equal(21.4, reading.NumericValue);
+        Assert.Empty(map.Calls);
+    }
+
+    [Fact]
+    public async Task GetAsync_id_unknown_to_configuration_and_maps_is_not_configured()
+    {
+        var (reader, handler) = Create(maps: [new FakeSensorEntityMap([])]);
+
+        var ex = await Assert.ThrowsAsync<SensorReadException>(() => reader.GetAsync("attic.temperature"));
+
+        Assert.Equal(SensorReadFailure.NotConfigured, ex.Failure);
+        Assert.Empty(handler.Requests);
+    }
+
     private static string StateJson(string entityId, string state, string? unit) => $$"""
         {
           "entity_id": "{{entityId}}",
@@ -185,7 +220,9 @@ public sealed class HomeAssistantSensorReaderTests
             : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
     });
 
-    private static (ISensorReader Reader, FakeHttpMessageHandler Handler) Create(FakeHttpMessageHandler? handler = null)
+    private static (ISensorReader Reader, FakeHttpMessageHandler Handler) Create(
+        FakeHttpMessageHandler? handler = null,
+        IEnumerable<ISensorEntityMap>? maps = null)
     {
         handler ??= FakeHomeAssistant();
         var options = new HomeAssistantOptions
@@ -197,7 +234,7 @@ public sealed class HomeAssistantSensorReaderTests
         var http = new HttpClient(handler);
         ServiceCollectionExtensions.ConfigureHttpClient(http, options);
 
-        var reader = new HomeAssistantSensorReader(new HomeAssistantClient(http), new StaticOptionsMonitor(options));
+        var reader = new HomeAssistantSensorReader(new HomeAssistantClient(http), new StaticOptionsMonitor(options), maps ?? []);
         return (reader, handler);
     }
 }

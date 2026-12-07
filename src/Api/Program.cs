@@ -1,11 +1,14 @@
+using Api.ErrorHandling;
 using Api.Messaging;
 using ConfigurationPlaceholders;
 using HomeAssistantBridge;
 using LoggingAndTelemetry;
 using Messaging.Sensors;
 using OpenTelemetry.Trace;
+using Persistence;
 using RabbitMqAdapter;
 using RabbitMqAdapter.Reliability;
+using SensorCatalog;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddEnvironmentPlaceholders();
@@ -18,7 +21,10 @@ builder.AddTracing();
 builder.Services.AddOpenApi();
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<SensorReadExceptionHandler>();
 builder.Services.AddHomeAssistantBridge();
+builder.Services.AddPersistence(builder.Configuration);
+builder.Services.AddSensorCatalog();
 
 builder.Services.AddRabbitMq();
 builder.Services.AddReliableRabbitMqConsumer<SensorReadingMessage, SensorReadingLogger>(SensorTopics.Readings("api.sensor-readings"));
