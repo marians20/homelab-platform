@@ -5,7 +5,8 @@ namespace RabbitMqAdapter;
 public interface IMessageHandler<in TMessage>
 {
     /// <summary>
-    /// Handles one message. Returning acknowledges it; throwing sends it to the queue's dead-letter queue.
+    /// Handles one message. Returning acknowledges it. Throwing hands it to the consumer's
+    /// <see cref="IDeliveryStrategy"/>: by default it goes to the queue's DLQ.
     /// </summary>
     /// <param name="message">The message.</param>
     /// <param name="context">Delivery details.</param>
@@ -18,4 +19,5 @@ public interface IMessageHandler<in TMessage>
 /// <param name="MessageId">The message id the publisher set, if any.</param>
 /// <param name="RoutingKey">The routing key the message was published with.</param>
 /// <param name="Redelivered">Whether the broker delivered this message before.</param>
-public sealed record MessageContext(string? MessageId, string RoutingKey, bool Redelivered);
+/// <param name="Attempt">Which attempt this is, starting at 1. Higher only when a retry policy republished it.</param>
+public sealed record MessageContext(string? MessageId, string RoutingKey, bool Redelivered, int Attempt = 1);

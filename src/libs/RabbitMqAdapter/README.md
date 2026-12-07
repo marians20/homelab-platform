@@ -77,13 +77,19 @@ and the queue's dead-letter queue. The handler is resolved in its own DI scope f
 | cannot read the message (invalid JSON, `null`) | moved to `{queue}.dlq`, the handler is not called |
 | is interrupted by shutdown | put back on the queue for the next consumer |
 
-There are no automatic retries: a message that fails goes straight to the dead-letter queue, so one bad message
-cannot block the queue. Inspect or move dead-lettered messages in the RabbitMQ management UI.
+There are no automatic retries: a message that fails goes straight to the DLQ, so one bad message cannot block
+the queue. Inspect or move dead-lettered messages in the RabbitMQ management UI. For retries and a circuit breaker,
+register the consumer with [RabbitMqAdapter.Reliability](../RabbitMqAdapter.Reliability/README.md) instead.
+
+What happens to a failed message is decided by the consumer's `IDeliveryStrategy`. The default is the table above;
+`AddRabbitMqConsumer(subscription, strategyFactory)` takes another.
 
 ## Wire format and topology
 
 - **Body**: JSON, camelCase (`JsonSerializerDefaults.Web`). Content type `application/json`.
 - **Properties**: `message_id` (a new GUID), `type` (the .NET type's full name), `timestamp`, persistent delivery.
+- **Headers** (optional): `x-attempt` and `x-original-routing-key`, set when a retry policy republishes a message.
+  The handler sees them as `MessageContext.Attempt` and `MessageContext.RoutingKey`.
 - **Exchanges**: durable topic exchanges, named by the caller.
 - **Queues**: durable, one per consumer, each with its own `{queue}.dlq` queue reached through the default
   exchange.

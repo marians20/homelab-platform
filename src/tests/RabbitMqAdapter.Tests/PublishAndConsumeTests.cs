@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using RabbitMQ.Client.Exceptions;
 
 namespace RabbitMqAdapter.Tests;
 
@@ -50,8 +49,8 @@ public sealed class PublishAndConsumeTests(RabbitMqFixture broker) : IClassFixtu
         await Publisher(host).PublishAsync(subscription.Exchange, "sensor.kitchen", new TestMessage("kitchen", 21));
         await _inbox.NextAsync();
 
-        Assert.Equal(1u, await WaitForMessageCountAsync(Topology.DeadLetterQueue(subscription.Queue), expected: 1));
-        Assert.Equal(0u, await WaitForMessageCountAsync(subscription.Queue, expected: 0));
+        Assert.Equal(1u, await broker.WaitForMessageCountAsync(Topology.DeadLetterQueue(subscription.Queue), expected: 1));
+        Assert.Equal(0u, await broker.WaitForMessageCountAsync(subscription.Queue, expected: 0));
     }
 
     [Fact]
@@ -96,53 +95,7 @@ public sealed class PublishAndConsumeTests(RabbitMqFixture broker) : IClassFixtu
 
         // The consumer declares and binds its queue in the background. Until then the exchange routes
         // nowhere and a published message would be dropped.
-        await WaitForConsumerAsync(subscription.Queue);
+        await broker.WaitForConsumerAsync(subscription.Queue);
         return host;
-    }
-
-    private async Task WaitForConsumerAsync(string queue)
-    {
-        await using var connection = await broker.ConnectAsync();
-
-        for (var attempt = 0; attempt < 100; attempt++)
-        {
-            // A passive declare of a missing queue closes the channel, so use a fresh one each time.
-            await using var channel = await connection.CreateChannelAsync();
-            try
-            {
-                if ((await channel.QueueDeclarePassiveAsync(queue)).ConsumerCount > 0)
-                {
-                    return;
-                }
-            }
-            catch (OperationInterruptedException)
-            {
-                // Not declared yet.
-            }
-
-            await Task.Delay(100);
-        }
-
-        throw new TimeoutException($"No consumer on {queue} after 10 s.");
-    }
-
-    private async Task<uint> WaitForMessageCountAsync(string queue, uint expected)
-    {
-        await using var connection = await broker.ConnectAsync();
-        await using var channel = await connection.CreateChannelAsync();
-
-        uint count = 0;
-        for (var attempt = 0; attempt < 50; attempt++)
-        {
-            count = (await channel.QueueDeclarePassiveAsync(queue)).MessageCount;
-            if (count == expected)
-            {
-                break;
-            }
-
-            await Task.Delay(100);
-        }
-
-        return count;
     }
 }
