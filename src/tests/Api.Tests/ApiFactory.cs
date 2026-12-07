@@ -19,6 +19,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public FakeSensorCatalog SensorCatalog { get; } = new();
 
+    public FakeSensorReader SensorReader { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // appsettings.json ships with an empty token, which fails options validation at startup.
@@ -35,6 +37,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<IDeviceCatalog>();
             services.AddSingleton<IDeviceCatalog>(DeviceCatalog);
+            services.RemoveAll<ISensorReader>();
+            services.AddSingleton<ISensorReader>(SensorReader);
             services.RemoveAll<ISensorCatalog>();
             services.AddSingleton<ISensorCatalog>(SensorCatalog);
             var migrator = services.Single(d => d.ServiceType == typeof(IHostedService)
@@ -66,4 +70,27 @@ public sealed class FakeSensorCatalog : ISensorCatalog
 
     public Task<IReadOnlyList<SensorId>> GetPolledSensorIdsAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<SensorId>>([]);
+}
+
+public sealed class FakeSensorReader : ISensorReader
+{
+    public Func<SensorId, DateTimeOffset, DateTimeOffset, IReadOnlyList<HistoryPoint>> History { get; set; } = (_, _, _) => [];
+
+    public List<(SensorId Id, DateTimeOffset From, DateTimeOffset To)> HistoryRequests { get; } = [];
+
+    public Task<SensorReading> GetAsync(SensorId id, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<IReadOnlyList<SensorReading>> GetManyAsync(IEnumerable<SensorId> ids, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<IReadOnlyList<HistoryPoint>> GetHistoryAsync(
+        SensorId id,
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken = default)
+    {
+        HistoryRequests.Add((id, from, to));
+        return Task.FromResult(History(id, from, to));
+    }
 }

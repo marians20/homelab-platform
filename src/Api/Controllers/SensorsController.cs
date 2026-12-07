@@ -1,5 +1,7 @@
 using Api.Mappers;
+using System.ComponentModel.DataAnnotations;
 using Api.Models;
+using HomeAssistantBridge.Abstractions;
 using Microsoft.AspNetCore.Mvc;
 using SensorCatalog;
 
@@ -7,7 +9,7 @@ namespace Api.Controllers;
 
 [ApiController]
 [Route("api/v1/sensors")]
-public class SensorsController(ISensorCatalog catalog) : ControllerBase
+public class SensorsController(ISensorCatalog catalog, ISensorReader reader, TimeProvider time) : ControllerBase
 {
     /// <summary>Lists the catalog's temperature sensors with their current values.</summary>
     [HttpGet]
@@ -30,4 +32,27 @@ public class SensorsController(ISensorCatalog catalog) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<DiscoveryResult>> Discover(CancellationToken cancellationToken) =>
         Ok(await catalog.DiscoverAsync(cancellationToken));
+
+    /// <summary>
+    /// The sensor's values over the last <paramref name="hours"/> hours, oldest first. The first point is the value
+    /// that was current when the period started, so it can be older than the period.
+    /// </summary>
+    /// <param name="id">Logical sensor id, e.g. <c>kitchen-thermometer-temperature</c>.</param>
+    /// <param name="hours">How far back to go, 1 to 168 (a week).</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    [HttpGet("{id}/history")]
+    [ProducesResponseType<IReadOnlyList<SensorHistoryPointResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<IReadOnlyList<SensorHistoryPointResponse>>> History(
+        string id,
+        [FromQuery, Range(1, 168)] int hours = 24,
+        CancellationToken cancellationToken = default)
+    {
+        var to = time.GetUtcNow();
+        var points = await reader.GetHistoryAsync(id, to.AddHours(-hours), to, cancellationToken);
+        return Ok(points.Select(p => p.ToResponse()).ToList());
+    }
 }
