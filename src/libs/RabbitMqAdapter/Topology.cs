@@ -4,7 +4,7 @@ namespace RabbitMqAdapter;
 
 /// <summary>
 /// Declares exchanges and queues. Every exchange is a durable topic exchange. Every consumer queue is durable and
-/// has its own dead-letter queue, <c>{queue}.dead-letter</c>, reached through the default exchange.
+/// has its own dead-letter queue, <c>{queue}.dlq</c>, reached through the default exchange.
 /// </summary>
 /// <remarks>
 /// Declarations are idempotent, but RabbitMQ refuses to redeclare a queue with different arguments. To change a
@@ -12,7 +12,7 @@ namespace RabbitMqAdapter;
 /// </remarks>
 internal static class Topology
 {
-    public static string DeadLetterQueue(string queue) => $"{queue}.dead-letter";
+    public static string DeadLetterQueue(string queue) => $"{queue}.dlq";
 
     public static Task DeclareExchangeAsync(IChannel channel, string exchange, CancellationToken cancellationToken) =>
         channel.ExchangeDeclareAsync(exchange, ExchangeType.Topic, durable: true, autoDelete: false, cancellationToken: cancellationToken);

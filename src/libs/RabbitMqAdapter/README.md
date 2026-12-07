@@ -73,8 +73,8 @@ and the queue's dead-letter queue. The handler is resolved in its own DI scope f
 | The handler... | The message is... |
 |---|---|
 | returns | acknowledged and removed |
-| throws | moved to `{queue}.dead-letter` |
-| cannot read the message (invalid JSON, `null`) | moved to `{queue}.dead-letter`, the handler is not called |
+| throws | moved to `{queue}.dlq` |
+| cannot read the message (invalid JSON, `null`) | moved to `{queue}.dlq`, the handler is not called |
 | is interrupted by shutdown | put back on the queue for the next consumer |
 
 There are no automatic retries: a message that fails goes straight to the dead-letter queue, so one bad message
@@ -85,7 +85,7 @@ cannot block the queue. Inspect or move dead-lettered messages in the RabbitMQ m
 - **Body**: JSON, camelCase (`JsonSerializerDefaults.Web`). Content type `application/json`.
 - **Properties**: `message_id` (a new GUID), `type` (the .NET type's full name), `timestamp`, persistent delivery.
 - **Exchanges**: durable topic exchanges, named by the caller.
-- **Queues**: durable, one per consumer, each with its own `{queue}.dead-letter` queue reached through the default
+- **Queues**: durable, one per consumer, each with its own `{queue}.dlq` queue reached through the default
   exchange.
 
 Things to know:

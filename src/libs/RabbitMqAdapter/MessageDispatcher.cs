@@ -35,13 +35,13 @@ internal sealed class MessageDispatcher<TMessage, THandler>(IServiceScopeFactory
         }
         catch (JsonException ex)
         {
-            logger.LogError(ex, "Message {MessageId} ({RoutingKey}) is not a valid {MessageType}; dead-lettering it.", context.MessageId, context.RoutingKey, typeof(TMessage).Name);
+            logger.LogError(ex, "Message {MessageId} ({RoutingKey}) is not a valid {MessageType}; sending it to the DLQ.", context.MessageId, context.RoutingKey, typeof(TMessage).Name);
             return DeliveryOutcome.DeadLetter;
         }
 
         if (message is null)
         {
-            logger.LogError("Message {MessageId} ({RoutingKey}) is empty; dead-lettering it.", context.MessageId, context.RoutingKey);
+            logger.LogError("Message {MessageId} ({RoutingKey}) is empty; sending it to the DLQ.", context.MessageId, context.RoutingKey);
             return DeliveryOutcome.DeadLetter;
         }
 
@@ -59,7 +59,7 @@ internal sealed class MessageDispatcher<TMessage, THandler>(IServiceScopeFactory
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "{Handler} failed on message {MessageId} ({RoutingKey}); dead-lettering it.", typeof(THandler).Name, context.MessageId, context.RoutingKey);
+            logger.LogError(ex, "{Handler} failed on message {MessageId} ({RoutingKey}); sending it to the DLQ.", typeof(THandler).Name, context.MessageId, context.RoutingKey);
             return DeliveryOutcome.DeadLetter;
         }
     }

@@ -30,7 +30,7 @@ public static class ServiceCollectionExtensions
     /// <summary>
     /// Consumes <paramref name="subscription"/>'s queue in the background and hands every message to
     /// <typeparamref name="THandler"/>, resolved in its own scope per message. Declares the exchange, the queue,
-    /// its binding and its dead-letter queue (<c>{queue}.dead-letter</c>). Call <see cref="AddRabbitMq"/> as well.
+    /// its binding and its dead-letter queue (<c>{queue}.dlq</c>). Call <see cref="AddRabbitMq"/> as well.
     /// </summary>
     /// <typeparam name="TMessage">The message type, deserialized from JSON.</typeparam>
     /// <typeparam name="THandler">The handler.</typeparam>
