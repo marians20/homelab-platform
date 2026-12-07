@@ -12,6 +12,7 @@
     <Project Path="tests/Api.Tests/Api.Tests.csproj" />
     <Project Path="tests/ConfigurationPlaceholders.Tests/ConfigurationPlaceholders.Tests.csproj" />
     <Project Path="tests/HomeAssistantBridge.Tests/HomeAssistantBridge.Tests.csproj" />
+    <Project Path="tests/RabbitMqAdapter.Tests/RabbitMqAdapter.Tests.csproj" />
   </Folder>
   <Project Path="Api/Api.csproj" />
   <Project Path="Worker/Worker.csproj" />

@@ -12,7 +12,8 @@ an HTTP API, with a background worker that polls them. Logs, metrics and traces 
 | **HomeAssistantBridge** | `src/modules/HomeAssistantBridge` | Home Assistant adapter (REST + WebSocket). See its [README](src/modules/HomeAssistantBridge/README.md) |
 | **ConfigurationPlaceholders** | `src/libs/ConfigurationPlaceholders` | `${ENV_VAR}` placeholders in appsettings. See its [README](src/libs/ConfigurationPlaceholders/README.md) |
 | **LoggingAndTelemetry** | `src/libs/LoggingAndTelemetry` | Serilog (console + Seq), metrics and tracing (OTLP, Prometheus). See its [README](src/libs/LoggingAndTelemetry/README.md) |
-| **Tests** | `src/tests` | xUnit tests |
+| **RabbitMqAdapter** | `src/libs/RabbitMqAdapter` | Publish and consume JSON messages through RabbitMQ. See its [README](src/libs/RabbitMqAdapter/README.md) |
+| **Tests** | `src/tests` | xUnit tests. `RabbitMqAdapter.Tests` starts a RabbitMQ container, so it needs Docker |
 | **Infrastructure** | `docker-compose.yml`, `docker/` | Postgres, RabbitMQ, Seq, OpenTelemetry Collector, Prometheus, Tempo, Grafana |
 
 ```
