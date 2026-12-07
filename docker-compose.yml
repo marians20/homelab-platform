@@ -99,6 +99,8 @@ services:
       HOME_ASSISTANT_API_KEY: ${HOME_ASSISTANT_API_KEY}
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
       RabbitMq__Host: rabbitmq
+      RabbitMq__UserName: ${RABBITMQ_USER}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD}
       Observability__SeqUrl: http://seq
       Observability__OtlpEndpoint: http://otel-collector:4317
       OTEL_METRIC_EXPORT_INTERVAL: 5000   # ms; the default is 60000
@@ -120,6 +122,8 @@ services:
       HOME_ASSISTANT_API_KEY: ${HOME_ASSISTANT_API_KEY}
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
       RabbitMq__Host: rabbitmq
+      RabbitMq__UserName: ${RABBITMQ_USER}
+      RabbitMq__Password: ${RABBITMQ_PASSWORD}
       Observability__SeqUrl: http://seq
       Observability__OtlpEndpoint: http://otel-collector:4317
       OTEL_METRIC_EXPORT_INTERVAL: 5000   # ms; the default is 60000

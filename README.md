@@ -8,10 +8,11 @@ an HTTP API, with a background worker that polls them. Logs, metrics and traces 
 | Part | Path | What it does |
 |---|---|---|
 | **Api** | `src/Api` | REST API (`GET /api/v1/devices`, …) with Swagger UI |
-| **Worker** | `src/Worker` | Background service: checks Home Assistant health and polls the configured sensors |
+| **Worker** | `src/Worker` | Background service: checks Home Assistant health, polls the configured sensors and publishes their readings to RabbitMQ |
 | **HomeAssistantBridge** | `src/modules/HomeAssistantBridge` | Home Assistant adapter (REST + WebSocket). See its [README](src/modules/HomeAssistantBridge/README.md) |
 | **ConfigurationPlaceholders** | `src/libs/ConfigurationPlaceholders` | `${ENV_VAR}` placeholders in appsettings. See its [README](src/libs/ConfigurationPlaceholders/README.md) |
 | **LoggingAndTelemetry** | `src/libs/LoggingAndTelemetry` | Serilog (console + Seq), metrics and tracing (OTLP, Prometheus). See its [README](src/libs/LoggingAndTelemetry/README.md) |
+| **Messaging.Sensors** | `src/libs/Messaging.Sensors` | Sensor messages (readings, status changes) the Worker publishes and the Api consumes. See its [README](src/libs/Messaging.Sensors/README.md) |
 | **RabbitMqAdapter** | `src/libs/RabbitMqAdapter` | Publish and consume JSON messages through RabbitMQ. See its [README](src/libs/RabbitMqAdapter/README.md) |
 | **RabbitMqAdapter.Reliability** | `src/libs/RabbitMqAdapter.Reliability` | Retries and circuit breakers for RabbitMqAdapter consumers and the publisher. See its [README](src/libs/RabbitMqAdapter.Reliability/README.md) |
 | **Tests** | `src/tests` | xUnit tests. The `RabbitMqAdapter*.Tests` projects start a RabbitMQ container, so they need Docker |
@@ -63,13 +64,17 @@ Start the infrastructure, then run the app locally against it:
 docker compose up -d postgres rabbitmq seq otel-collector tempo prometheus grafana
 ```
 
-Locally, the Home Assistant token comes from [user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets),
-never from a committed file. Set it once per project:
+Locally, the Home Assistant token and the RabbitMQ credentials come from
+[user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets), never from a committed file. Set them
+once per project, with the RabbitMQ user and password from `.env`:
 
 ```shell
 cd src
-dotnet user-secrets set "HomeAssistant:Token" "<token>" --project Api
-dotnet user-secrets set "HomeAssistant:Token" "<token>" --project Worker
+for project in Api Worker; do
+  dotnet user-secrets set "HomeAssistant:Token" "<token>" --project $project
+  dotnet user-secrets set "RabbitMq:UserName" "<RABBITMQ_USER>" --project $project
+  dotnet user-secrets set "RabbitMq:Password" "<RABBITMQ_PASSWORD>" --project $project
+done
 ```
 
 Then run with the `http` or `https` profile (`dotnet run --project Api`, or from Rider / Visual Studio).
@@ -118,6 +123,7 @@ an environment variable, using `__` for nesting (e.g. `Observability__SeqUrl`).
 |---|---|
 | `HomeAssistant` | Base URL, token (`${HOME_ASSISTANT_API_KEY}`), timeouts, retries, logical sensor → entity id map |
 | `SensorPolling` (Worker) | Poll interval and which sensors to poll |
+| `RabbitMq` | Broker `Host`, `Port`, `UserName`, `Password` (Docker Compose sets them from `.env`) |
 | `Serilog` | Log levels (`MinimumLevel`, `Override`) |
 | `Observability` | `ServiceName`, `SeqUrl`, `SeqApiKey`, `OtlpEndpoint`, `PrometheusPort` |
 
@@ -129,7 +135,23 @@ sets `OTEL_METRIC_EXPORT_INTERVAL=5000`, so metrics reach Prometheus within a fe
 - **Logs**: Seq. Every event carries `Application`, `TraceId` and `SpanId`, so a log line leads to its trace.
 - **Metrics**: Api and Worker → OTLP → collector → Prometheus → Grafana. The **Homelab services** dashboard
   covers incoming requests, outgoing HTTP calls and the .NET runtime.
-- **Traces**: Api and Worker → OTLP → collector → Tempo → Grafana.
+- **Traces**: Api and Worker → OTLP → collector → Tempo → Grafana. A sensor message is one trace: the Worker's
+  `publish sensors:reading.…` span and the Api's `deliver` span. In Grafana → Explore → Tempo, query
+  `{resource.service.name="Worker"} >> {resource.service.name="Api"}`.
+
+## Messaging
+
+The Worker publishes to the `sensors` exchange in RabbitMQ; the Api consumes from its own queues. See the
+RabbitMQ management UI (http://localhost:15672) → Queues:
+
+| Queue | Holds |
+|---|---|
+| `api.sensor-readings`, `api.sensor-status` | Messages waiting for the Api |
+| `….retry` | Failed messages waiting for their next attempt |
+| `….dlq` | Messages that failed every attempt: inspect, then move or purge them |
+
+The Worker only polls the sensors listed in `SensorPolling:Sensors` and mapped under `HomeAssistant:Sensors`. With
+none configured it publishes nothing.
 
 The collector config is in `docker/otel-collector/config.yaml`, Prometheus in `docker/prometheus/prometheus.yml`,
 Tempo in `docker/tempo/tempo.yaml`, and Grafana's data sources and dashboards under `docker/grafana/`.

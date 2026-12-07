@@ -1,6 +1,11 @@
+using Api.Messaging;
 using ConfigurationPlaceholders;
 using HomeAssistantBridge;
 using LoggingAndTelemetry;
+using Messaging.Sensors;
+using OpenTelemetry.Trace;
+using RabbitMqAdapter;
+using RabbitMqAdapter.Reliability;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddEnvironmentPlaceholders();
@@ -14,6 +19,13 @@ builder.Services.AddOpenApi();
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 builder.Services.AddHomeAssistantBridge();
+
+builder.Services.AddRabbitMq();
+builder.Services.AddReliableRabbitMqConsumer<SensorReadingMessage, SensorReadingLogger>(SensorTopics.Readings("api.sensor-readings"));
+builder.Services.AddReliableRabbitMqConsumer<SensorStatusChangedMessage, SensorStatusChangedLogger>(SensorTopics.StatusChanges("api.sensor-status"));
+
+// RabbitMQ.Client traces consuming itself, continuing the trace the publisher started.
+builder.Services.ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddSource("RabbitMQ.Client.*"));
 
 var app = builder.Build();
 
