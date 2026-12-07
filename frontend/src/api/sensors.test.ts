@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyReading, type Sensor } from './sensors'
+import { appendReading, applyReading, type Sensor, type SensorHistoryPoint } from './sensors'
 
 const sensor = (id: string, value: number): Sensor => ({
   id,
@@ -34,5 +34,32 @@ describe('applyReading', () => {
 
   it('ignores a reading when the list is not loaded yet', () => {
     expect(applyReading(undefined, { id: 'a', value: 1, unit: null, status: 'Ok', lastChanged: '' })).toBeUndefined()
+  })
+})
+
+describe('appendReading', () => {
+  const now = Date.parse('2026-12-08T10:00:00Z')
+  const history: SensorHistoryPoint[] = [
+    { timestamp: '2026-12-07T09:00:00Z', value: 18 },
+    { timestamp: '2026-12-08T09:00:00Z', value: 20 },
+  ]
+  const reading = (lastChanged: string, value: number | null, status: 'Ok' | 'Unavailable' = 'Ok') =>
+    ({ id: 'a', value, unit: '°C', status, lastChanged }) as const
+
+  it('adds a new value and drops the points older than the period', () => {
+    const updated = appendReading(history, reading('2026-12-08T09:30:00Z', 21), 24, now)
+
+    expect(updated).toEqual([
+      { timestamp: '2026-12-08T09:00:00Z', value: 20 },
+      { timestamp: '2026-12-08T09:30:00Z', value: 21 },
+    ])
+  })
+
+  it('ignores a reading of a value it already has', () => {
+    expect(appendReading(history, reading('2026-12-08T09:00:00Z', 20), 24, now)).toBe(history)
+  })
+
+  it('records an unavailable sensor as no value', () => {
+    expect(appendReading(history, reading('2026-12-08T09:30:00Z', 5, 'Unavailable'), 24, now)?.at(-1)?.value).toBeNull()
   })
 })

@@ -1,4 +1,5 @@
 using Api.Models;
+using HomeAssistantBridge.Abstractions;
 using Messaging.Sensors;
 using SensorCatalog;
 
@@ -28,4 +29,7 @@ internal static class SensorMappers
             message.Unit,
             message.Status.ToString(),
             message.LastChanged);
+
+    public static SensorHistoryPointResponse ToResponse(this HistoryPoint point) =>
+        new(point.Timestamp, point.Status == SensorStatus.Ok ? point.NumericValue : null);
 }

@@ -67,4 +67,47 @@ public sealed class SensorsControllerTests(ApiFactory factory)
         Assert.Equal(expected, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
+
+    [Fact]
+    public async Task History_returns_the_last_24_hours_with_gaps_where_the_sensor_was_unavailable()
+    {
+        factory.SensorReader.History = (_, _, _) =>
+        [
+            new HistoryPoint(Seen, "20.5", 20.5, SensorStatus.Ok),
+            new HistoryPoint(Seen.AddHours(1), null, null, SensorStatus.Unavailable),
+        ];
+
+        using var response = await factory.CreateClient().GetAsync("/api/v1/sensors/kitchen-temperature/history");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var (id, from, to) = factory.SensorReader.HistoryRequests[^1];
+        Assert.Equal(new SensorId("kitchen-temperature"), id);
+        Assert.Equal(TimeSpan.FromHours(24), to - from);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var points = json.RootElement.EnumerateArray().ToList();
+        Assert.Equal(20.5, points[0].GetProperty("value").GetDouble());
+        Assert.Equal(JsonValueKind.Null, points[1].GetProperty("value").ValueKind);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(169)]
+    public async Task History_rejects_a_period_out_of_range(int hours)
+    {
+        using var response = await factory.CreateClient().GetAsync($"/api/v1/sensors/kitchen-temperature/history?hours={hours}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task History_of_an_unknown_sensor_is_not_found()
+    {
+        factory.SensorReader.History = (id, _, _) =>
+            throw new SensorReadException(SensorReadFailure.NotConfigured, $"Sensor '{id}' is not mapped.", id);
+
+        using var response = await factory.CreateClient().GetAsync("/api/v1/sensors/attic/history");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
 }

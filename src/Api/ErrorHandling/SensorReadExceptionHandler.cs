@@ -5,8 +5,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace Api.ErrorHandling;
 
 /// <summary>
-/// Turns a Home Assistant failure into Problem Details. It is an upstream failure, so 503 when a retry may help
-/// and 502 otherwise, never 500.
+/// Turns a Home Assistant failure into Problem Details. An unknown sensor id is the caller's mistake: 404. Anything
+/// else is an upstream failure, so 503 when a retry may help and 502 otherwise, never 500.
 /// </summary>
 internal sealed class SensorReadExceptionHandler(
     IProblemDetailsService problemDetails,
@@ -21,7 +21,12 @@ internal sealed class SensorReadExceptionHandler(
 
         logger.LogWarning(ex, "Home Assistant request failed ({Failure})", ex.Failure);
 
-        var status = ex.IsTransient ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status502BadGateway;
+        var status = ex switch
+        {
+            { Failure: SensorReadFailure.NotConfigured } => StatusCodes.Status404NotFound,
+            { IsTransient: true } => StatusCodes.Status503ServiceUnavailable,
+            _ => StatusCodes.Status502BadGateway,
+        };
         httpContext.Response.StatusCode = status;
         return await problemDetails.TryWriteAsync(new ProblemDetailsContext
         {
@@ -30,7 +35,7 @@ internal sealed class SensorReadExceptionHandler(
             ProblemDetails = new ProblemDetails
             {
                 Status = status,
-                Title = "Home Assistant request failed",
+                Title = status == StatusCodes.Status404NotFound ? "Unknown sensor" : "Home Assistant request failed",
                 Detail = ex.Message,
             },
         });

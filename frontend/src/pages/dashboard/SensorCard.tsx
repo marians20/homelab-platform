@@ -7,6 +7,7 @@ import Stack from '@mui/material/Stack'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import type { Sensor } from '../../api/sensors'
+import { SensorSparkline } from './SensorSparkline'
 import { timeAgo } from './timeAgo'
 
 interface SensorCardProps {
@@ -15,7 +16,7 @@ interface SensorCardProps {
   now: number
 }
 
-/** One sensor: its name, its value in large type, and why it has none when it doesn't. */
+/** One sensor: its name, its value in large type, a chart of the last 24 hours, and why it has no value when it doesn't. */
 export function SensorCard({ sensor, now }: SensorCardProps) {
   const hasValue = sensor.value !== null && sensor.status === 'Ok'
   const dimmed = sensor.missing || !sensor.enabled
@@ -48,6 +49,12 @@ export function SensorCard({ sensor, now }: SensorCardProps) {
             </Typography>
           )}
         </Box>
+
+        {!sensor.missing && (
+          <Box sx={{ mt: 1 }}>
+            <SensorSparkline sensorId={sensor.id} unit={sensor.unit} now={now} />
+          </Box>
+        )}
 
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mt: 1, minHeight: 24 }}>
           {sensor.missing && <Chip size="small" color="warning" label="Missing" />}

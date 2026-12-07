@@ -8,7 +8,7 @@ an HTTP API, with a background worker that polls them. Logs, metrics and traces 
 | Part | Path | What it does |
 |---|---|---|
 | **Frontend** | `frontend` | React + Material UI dashboard of the sensors, updated live over SignalR. See its [README](frontend/README.md) |
-| **Api** | `src/Api` | REST API (`GET /api/v1/devices`, `GET /api/v1/sensors`, `POST /api/v1/sensors/discover`, …) with Swagger UI |
+| **Api** | `src/Api` | REST API (`GET /api/v1/devices`, `GET /api/v1/sensors`, `GET /api/v1/sensors/{id}/history`, `POST /api/v1/sensors/discover`, …) with Swagger UI |
 | **Worker** | `src/Worker` | Background service: checks Home Assistant health, discovers temperature sensors, polls the enabled ones and publishes their readings to RabbitMQ |
 | **Persistence** | `src/Persistence` | EF Core on PostgreSQL: the `DbContext`, entity configurations and migrations, applied at startup |
 | **HomeAssistantBridge** | `src/modules/HomeAssistantBridge` | Home Assistant adapter (REST + WebSocket). See its [README](src/modules/HomeAssistantBridge/README.md) |

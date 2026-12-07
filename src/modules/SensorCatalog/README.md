@@ -43,6 +43,7 @@ Discovery that fails (Home Assistant or the database unreachable) is logged and 
 | Endpoint | Does |
 |---|---|
 | `GET /api/v1/sensors` | Lists the sensors with their current values |
+| `GET /api/v1/sensors/{id}/history?hours=24` | The sensor's values over the last 1–168 hours, oldest first (`value` is `null` while unavailable). Unknown id: 404 |
 | `POST /api/v1/sensors/discover` | Runs discovery now; returns `{ added, updated, missing, total }` |
 
 ## Database

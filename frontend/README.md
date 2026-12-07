@@ -2,7 +2,7 @@
 
 React app for the Homelab Platform Api: a dashboard of the temperature sensors and their values, updated live.
 
-Vite + TypeScript, Material UI, React Router, TanStack Query, and SignalR for the live readings.
+Vite + TypeScript, Material UI (with MUI X Charts for the sparklines), React Router, TanStack Query, and SignalR for the live readings.
 
 ## Run
 
@@ -43,14 +43,14 @@ is baked in at build time (a compose build arg), because it is the URL the *brow
 | `src/components/SidePanel.tsx` | Azure-style panel that slides in from the right: title, close, scrolling body, actions |
 | `src/components/Loader.tsx` | Centered spinner for loading content |
 | `src/settings/SettingsPanel.tsx` | Settings in a `SidePanel`: theme light / dark / auto, saved in the browser |
-| `src/pages/dashboard/` | The landing page: sensors grouped by area, live indicator, discovery |
+| `src/pages/dashboard/` | The landing page: sensors grouped by area, each with a chart of its last 24 hours, live indicator, discovery |
 | `src/api/` | Api calls (`http.ts`, `sensors.ts`) and the live readings hook (`useLiveSensorReadings.ts`) |
 
 ## How live values work
 
 The dashboard loads `GET /api/v1/sensors`, then connects to the Api's SignalR hub `/hubs/sensors`. Each reading the
 Worker publishes reaches the Api through RabbitMQ and is pushed to the browser, where it replaces that sensor's
-value in the query cache. The chip next to the title shows the connection: **Live**, **Connecting** or **Offline**.
+value in the query cache and extends its 24-hour chart. The chip next to the title shows the connection: **Live**, **Connecting** or **Offline**.
 After a reconnect the list is reloaded, since readings may have been missed.
 
 ## Using the side panel

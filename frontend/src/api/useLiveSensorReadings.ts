@@ -2,12 +2,21 @@ import { HubConnectionBuilder, HubConnectionState, LogLevel } from '@microsoft/s
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { apiUrl } from '../config'
-import { applyReading, sensorsQueryKey, type Sensor, type SensorReadingUpdate } from './sensors'
+import {
+  appendReading,
+  applyReading,
+  sensorHistoriesQueryKey,
+  sensorsQueryKey,
+  type Sensor,
+  type SensorHistoryPoint,
+  type SensorReadingUpdate,
+} from './sensors'
 
 export type LiveStatus = 'connecting' | 'live' | 'offline'
 
 /**
- * Keeps the sensor list fresh with the readings the Api pushes over /hubs/sensors, and reports the connection state.
+ * Keeps the sensor list and the loaded histories fresh with the readings the Api pushes over /hubs/sensors, and
+ * reports the connection state.
  * Reconnects on its own; after a reconnect the list is refetched, since readings may have been missed.
  */
 export function useLiveSensorReadings(): LiveStatus {
@@ -21,9 +30,14 @@ export function useLiveSensorReadings(): LiveStatus {
       .configureLogging(LogLevel.Warning)
       .build()
 
-    connection.on('reading', (update: SensorReadingUpdate) =>
-      queryClient.setQueryData<Sensor[]>(sensorsQueryKey, sensors => applyReading(sensors, update)),
-    )
+    connection.on('reading', (update: SensorReadingUpdate) => {
+      queryClient.setQueryData<Sensor[]>(sensorsQueryKey, sensors => applyReading(sensors, update))
+      const histories = queryClient.getQueriesData<SensorHistoryPoint[]>({ queryKey: sensorHistoriesQueryKey(update.id) })
+      for (const [key] of histories) {
+        const hours = key[2] as number // ['sensor-history', id, hours]
+        queryClient.setQueryData<SensorHistoryPoint[]>(key, points => appendReading(points, update, hours))
+      }
+    })
     connection.onreconnecting(() => setStatus('connecting'))
     connection.onreconnected(() => {
       setStatus('live')

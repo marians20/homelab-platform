@@ -10,6 +10,7 @@ export default defineConfig({
         // Libraries change less often than the app: separate chunks stay cached across releases.
         codeSplitting: {
           groups: [
+            { name: 'charts', test: /node_modules[\\/](@mui[\\/]x-|d3-)/ },
             { name: 'mui', test: /node_modules[\\/](@mui|@emotion)/ },
             { name: 'vendor', test: /node_modules/ },
           ],
