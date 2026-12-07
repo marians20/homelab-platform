@@ -38,7 +38,7 @@ is baked in at build time (a compose build arg), because it is the URL the *brow
 
 | Path | What |
 |---|---|
-| `src/layout/AppLayout.tsx` | Top bar, left navigation drawer (a slide-out on phones), main zone, Api activity bar |
+| `src/layout/AppLayout.tsx` | Top bar, left navigation drawer, main zone, Api activity bar. On desktop the menu button pins the drawer open or collapses it to icons (remembered in the browser); the collapsed drawer opens over the page on hover or keyboard focus. On phones it slides out |
 | `src/layout/navigation.tsx` | The drawer's pages. Add one here and its route in `src/App.tsx` |
 | `src/components/SidePanel.tsx` | Azure-style panel that slides in from the right: title, close, scrolling body, actions |
 | `src/components/Loader.tsx` | Centered spinner for loading content |
