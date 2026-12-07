@@ -7,9 +7,6 @@ namespace HomeAssistantBridge.Tests;
 
 public sealed class SensorHistoryTests
 {
-    private static readonly DateTimeOffset From = new(2026, 11, 30, 8, 0, 0, TimeSpan.Zero);
-    private static readonly DateTimeOffset To = new(2026, 11, 30, 10, 0, 0, TimeSpan.Zero);
-
     // Shape of GET /api/history/period/...?minimal_response&no_attributes:
     // first entry is a full state, the rest only state + last_changed.
     // TODO: replace with a response captured from the real instance.
@@ -26,27 +23,8 @@ public sealed class SensorHistoryTests
         {"entity_id":"sensor.living_room_temperature","state":"21.4","attributes":{},"last_changed":"2026-11-30T09:12:44+00:00","last_updated":"2026-11-30T09:12:44+00:00"}
         """;
 
-    private static HttpResponseMessage Json(string json) =>
-        new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
-
-    /// <summary>Fake HA: history answers <paramref name="historyJson"/>; state lookups succeed only if <paramref name="entityExists"/>.</summary>
-    private static FakeHttpMessageHandler FakeHomeAssistant(string historyJson, bool entityExists = true) =>
-        new((request, _) => Task.FromResult(request.RequestUri!.AbsolutePath.StartsWith("/api/history/period/")
-            ? Json(historyJson)
-            : entityExists ? Json(StateJson) : new HttpResponseMessage(HttpStatusCode.NotFound)));
-
-    private static (ISensorReader Reader, FakeHttpMessageHandler Handler) Create(FakeHttpMessageHandler handler)
-    {
-        var options = new HomeAssistantOptions
-        {
-            BaseUrl = new Uri("https://ha.example.test"),
-            Token = "test-token",
-            Sensors = new(StringComparer.OrdinalIgnoreCase) { ["room.temp"] = "sensor.living_room_temperature" },
-        };
-        var http = new HttpClient(handler);
-        ServiceCollectionExtensions.ConfigureHttpClient(http, options);
-        return (new HomeAssistantSensorReader(new HomeAssistantClient(http), new StaticOptionsMonitor(options)), handler);
-    }
+    private static readonly DateTimeOffset From = new(2026, 11, 30, 8, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset To = new(2026, 11, 30, 10, 0, 0, TimeSpan.Zero);
 
     [Fact]
     public async Task Builds_history_request_with_encoded_utc_timestamps_and_flags()
@@ -162,5 +140,27 @@ public sealed class SensorHistoryTests
 
         Assert.Equal(SensorReadFailure.Transient, ex.Failure);
         Assert.Equal(new SensorId("room.temp"), ex.SensorId);
+    }
+
+    private static HttpResponseMessage Json(string json) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    /// <summary>Fake HA: history answers <paramref name="historyJson"/>; state lookups succeed only if <paramref name="entityExists"/>.</summary>
+    private static FakeHttpMessageHandler FakeHomeAssistant(string historyJson, bool entityExists = true) =>
+        new((request, _) => Task.FromResult(request.RequestUri!.AbsolutePath.StartsWith("/api/history/period/")
+            ? Json(historyJson)
+            : entityExists ? Json(StateJson) : new HttpResponseMessage(HttpStatusCode.NotFound)));
+
+    private static (ISensorReader Reader, FakeHttpMessageHandler Handler) Create(FakeHttpMessageHandler handler)
+    {
+        var options = new HomeAssistantOptions
+        {
+            BaseUrl = new Uri("https://ha.example.test"),
+            Token = "test-token",
+            Sensors = new(StringComparer.OrdinalIgnoreCase) { ["room.temp"] = "sensor.living_room_temperature" },
+        };
+        var http = new HttpClient(handler);
+        ServiceCollectionExtensions.ConfigureHttpClient(http, options);
+        return (new HomeAssistantSensorReader(new HomeAssistantClient(http), new StaticOptionsMonitor(options)), handler);
     }
 }

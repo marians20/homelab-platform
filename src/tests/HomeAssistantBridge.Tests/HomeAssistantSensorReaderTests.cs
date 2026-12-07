@@ -25,47 +25,6 @@ public sealed class HomeAssistantSensorReaderTests
         ["sensor.unrelated"] = StateJson("sensor.unrelated", "1", null),
     };
 
-    private static string StateJson(string entityId, string state, string? unit) => $$"""
-        {
-          "entity_id": "{{entityId}}",
-          "state": "{{state}}",
-          "attributes": {{(unit is null ? "{}" : $$"""{ "unit_of_measurement": "{{unit}}" }""")}},
-          "last_changed": "2026-11-30T09:00:00+00:00",
-          "last_updated": "2026-11-30T09:05:00+00:00"
-        }
-        """;
-
-    /// <summary>Fake HA that serves /api/states and /api/states/{id} from <see cref="HaEntities"/>.</summary>
-    private static FakeHttpMessageHandler FakeHomeAssistant() => new((request, _) =>
-    {
-        const string prefix = "/api/states";
-        var path = Uri.UnescapeDataString(request.RequestUri!.AbsolutePath);
-
-        string? body = path == prefix
-            ? $"[{string.Join(',', HaEntities.Values)}]"
-            : HaEntities.GetValueOrDefault(path[(prefix.Length + 1)..]);
-
-        return Task.FromResult(body is null
-            ? new HttpResponseMessage(HttpStatusCode.NotFound)
-            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
-    });
-
-    private static (ISensorReader Reader, FakeHttpMessageHandler Handler) Create(FakeHttpMessageHandler? handler = null)
-    {
-        handler ??= FakeHomeAssistant();
-        var options = new HomeAssistantOptions
-        {
-            BaseUrl = new Uri("https://ha.example.test"),
-            Token = "test-token",
-            Sensors = SensorMap,
-        };
-        var http = new HttpClient(handler);
-        ServiceCollectionExtensions.ConfigureHttpClient(http, options);
-
-        var reader = new HomeAssistantSensorReader(new HomeAssistantClient(http), new StaticOptionsMonitor(options));
-        return (reader, handler);
-    }
-
     [Fact]
     public async Task GetAsync_resolves_logical_id_and_maps_reading()
     {
@@ -199,5 +158,46 @@ public sealed class HomeAssistantSensorReaderTests
 
         Assert.Equal(SensorReadFailure.NotFound, ex.Failure);
         Assert.Equal(new SensorId("ghost"), ex.SensorId);
+    }
+
+    private static string StateJson(string entityId, string state, string? unit) => $$"""
+        {
+          "entity_id": "{{entityId}}",
+          "state": "{{state}}",
+          "attributes": {{(unit is null ? "{}" : $$"""{ "unit_of_measurement": "{{unit}}" }""")}},
+          "last_changed": "2026-11-30T09:00:00+00:00",
+          "last_updated": "2026-11-30T09:05:00+00:00"
+        }
+        """;
+
+    /// <summary>Fake HA that serves /api/states and /api/states/{id} from <see cref="HaEntities"/>.</summary>
+    private static FakeHttpMessageHandler FakeHomeAssistant() => new((request, _) =>
+    {
+        const string prefix = "/api/states";
+        var path = Uri.UnescapeDataString(request.RequestUri!.AbsolutePath);
+
+        string? body = path == prefix
+            ? $"[{string.Join(',', HaEntities.Values)}]"
+            : HaEntities.GetValueOrDefault(path[(prefix.Length + 1)..]);
+
+        return Task.FromResult(body is null
+            ? new HttpResponseMessage(HttpStatusCode.NotFound)
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+    });
+
+    private static (ISensorReader Reader, FakeHttpMessageHandler Handler) Create(FakeHttpMessageHandler? handler = null)
+    {
+        handler ??= FakeHomeAssistant();
+        var options = new HomeAssistantOptions
+        {
+            BaseUrl = new Uri("https://ha.example.test"),
+            Token = "test-token",
+            Sensors = SensorMap,
+        };
+        var http = new HttpClient(handler);
+        ServiceCollectionExtensions.ConfigureHttpClient(http, options);
+
+        var reader = new HomeAssistantSensorReader(new HomeAssistantClient(http), new StaticOptionsMonitor(options));
+        return (reader, handler);
     }
 }

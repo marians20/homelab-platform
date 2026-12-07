@@ -93,6 +93,22 @@ internal sealed class HomeAssistantSensorReader(
         });
     }
 
+    /// <summary>Attaches the logical sensor id to failures raised by the client.</summary>
+    private static async Task<T> WithSensorId<T>(SensorId id, Func<Task<T>> call)
+    {
+        try
+        {
+            return await call();
+        }
+        catch (SensorReadException ex) when (ex.SensorId is null)
+        {
+            throw new SensorReadException(ex.Failure, $"Sensor '{id}': {ex.Message}", id, ex);
+        }
+    }
+
+    private static SensorReadException NotFound(SensorId id, string entityId) =>
+        new(SensorReadFailure.NotFound, $"Sensor '{id}' maps to entity '{entityId}', which Home Assistant does not know.", id);
+
     private async Task<Dictionary<string, HaState>> FetchBulkAsync(CancellationToken cancellationToken)
     {
         var all = await client.GetStatesAsync(cancellationToken);
@@ -130,28 +146,14 @@ internal sealed class HomeAssistantSensorReader(
             throw new ArgumentException("Sensor id must not be default.", nameof(id));
         }
 
-        return options.CurrentValue.Sensors.TryGetValue(id.Value, out var entityId)
-            && !string.IsNullOrWhiteSpace(entityId)
-            ? entityId.Trim()
-            : throw new SensorReadException(
+        if (!options.CurrentValue.Sensors.TryGetValue(id.Value, out var entityId) || string.IsNullOrWhiteSpace(entityId))
+        {
+            throw new SensorReadException(
                 SensorReadFailure.NotConfigured,
                 $"Sensor '{id}' is not mapped to a Home Assistant entity. Add it under HomeAssistant:Sensors.",
                 id);
-    }
-
-    /// <summary>Attaches the logical sensor id to failures raised by the client.</summary>
-    private static async Task<T> WithSensorId<T>(SensorId id, Func<Task<T>> call)
-    {
-        try
-        {
-            return await call();
         }
-        catch (SensorReadException ex) when (ex.SensorId is null)
-        {
-            throw new SensorReadException(ex.Failure, $"Sensor '{id}': {ex.Message}", id, ex);
-        }
-    }
 
-    private static SensorReadException NotFound(SensorId id, string entityId) =>
-        new(SensorReadFailure.NotFound, $"Sensor '{id}' maps to entity '{entityId}', which Home Assistant does not know.", id);
+        return entityId.Trim();
+    }
 }

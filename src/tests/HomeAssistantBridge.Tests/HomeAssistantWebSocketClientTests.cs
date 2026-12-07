@@ -23,16 +23,6 @@ public sealed class HomeAssistantWebSocketClientTests : IAsyncLifetime
 
     public async Task DisposeAsync() => await _client.DisposeAsync();
 
-    private HomeAssistantWebSocketClient Create(string token = "test-token", int timeoutSeconds = 5) =>
-        new(_server,
-            Options.Create(new HomeAssistantOptions
-            {
-                BaseUrl = new Uri("https://ha.example.test"),
-                Token = token,
-                TimeoutSeconds = timeoutSeconds,
-            }),
-            NullLogger<HomeAssistantWebSocketClient>.Instance);
-
     [Theory]
     [InlineData("https://ha.example.test", "wss://ha.example.test/api/websocket")]
     [InlineData("https://ha.example.test:8443/", "wss://ha.example.test:8443/api/websocket")]
@@ -218,4 +208,15 @@ public sealed class HomeAssistantWebSocketClientTests : IAsyncLifetime
             await Task.Delay(10, timeout.Token);
         }
     }
+
+    private HomeAssistantWebSocketClient Create(string token = "test-token", int timeoutSeconds = 5) =>
+        new(
+            _server,
+            Options.Create(new HomeAssistantOptions
+            {
+                BaseUrl = new Uri("https://ha.example.test"),
+                Token = token,
+                TimeoutSeconds = timeoutSeconds,
+            }),
+            NullLogger<HomeAssistantWebSocketClient>.Instance);
 }

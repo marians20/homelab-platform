@@ -17,31 +17,6 @@ public sealed class ResilienceAndHealthTests
         {"entity_id":"sensor.t","state":"20","attributes":{},"last_changed":"2026-11-30T09:00:00+00:00","last_updated":"2026-11-30T09:00:00+00:00"}
         """;
 
-    private static ServiceProvider Build(FakeHttpMessageHandler handler, int timeoutSeconds = 10)
-    {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["HomeAssistant:BaseUrl"] = "https://ha.example.test",
-            ["HomeAssistant:Token"] = "abc",
-            ["HomeAssistant:TimeoutSeconds"] = timeoutSeconds.ToString(),
-            ["HomeAssistant:MaxRetries"] = "2",
-            ["HomeAssistant:Sensors:room.temp"] = "sensor.t",
-        }).Build();
-
-        var services = new ServiceCollection();
-        services.AddSingleton<IConfiguration>(configuration);
-        services.AddHomeAssistantBridge();
-        services.AddHealthChecks().AddHomeAssistant();
-
-        // Same named client as AddHomeAssistantBridge registers: swap only the network layer.
-        services.AddHttpClient<HomeAssistantClient>().ConfigurePrimaryHttpMessageHandler(() => handler);
-
-        return services.BuildServiceProvider();
-    }
-
-    private static HttpResponseMessage Ok(string json) =>
-        new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
-
     [Fact]
     public async Task Transient_failures_are_retried_until_success()
     {
@@ -137,4 +112,29 @@ public sealed class ResilienceAndHealthTests
         Assert.Equal(HealthStatus.Unhealthy, entry.Status);
         Assert.Equal(nameof(SensorReadFailure.Unauthorized), entry.Data["failure"]);
     }
+
+    private static ServiceProvider Build(FakeHttpMessageHandler handler, int timeoutSeconds = 10)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["HomeAssistant:BaseUrl"] = "https://ha.example.test",
+            ["HomeAssistant:Token"] = "abc",
+            ["HomeAssistant:TimeoutSeconds"] = timeoutSeconds.ToString(),
+            ["HomeAssistant:MaxRetries"] = "2",
+            ["HomeAssistant:Sensors:room.temp"] = "sensor.t",
+        }).Build();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddHomeAssistantBridge();
+        services.AddHealthChecks().AddHomeAssistant();
+
+        // Same named client as AddHomeAssistantBridge registers: swap only the network layer.
+        services.AddHttpClient<HomeAssistantClient>().ConfigurePrimaryHttpMessageHandler(() => handler);
+
+        return services.BuildServiceProvider();
+    }
+
+    private static HttpResponseMessage Ok(string json) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 }

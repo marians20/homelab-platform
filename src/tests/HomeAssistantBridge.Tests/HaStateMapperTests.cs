@@ -10,17 +10,6 @@ public sealed class HaStateMapperTests
     private static readonly DateTimeOffset Changed = new(2026, 11, 30, 9, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Updated = Changed.AddMinutes(5);
 
-    private static HaState State(string state, string? unit = null)
-    {
-        var attributes = new Dictionary<string, JsonElement>();
-        if (unit is not null)
-        {
-            attributes["unit_of_measurement"] = JsonSerializer.SerializeToElement(unit);
-        }
-
-        return new HaState("sensor.x", state, attributes, Changed, Updated);
-    }
-
     [Fact]
     public void Maps_numeric_state_with_unit_and_timestamps()
     {
@@ -96,5 +85,16 @@ public sealed class HaStateMapperTests
         };
 
         Assert.Null(HaStateMapper.ToReading("x", state).Unit);
+    }
+
+    private static HaState State(string state, string? unit = null)
+    {
+        var attributes = new Dictionary<string, JsonElement>();
+        if (unit is not null)
+        {
+            attributes["unit_of_measurement"] = JsonSerializer.SerializeToElement(unit);
+        }
+
+        return new HaState("sensor.x", state, attributes, Changed, Updated);
     }
 }

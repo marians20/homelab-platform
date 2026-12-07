@@ -47,7 +47,11 @@ public class BackgroundWorker(
             {
                 logger.LogInformation(
                     "Sensor {SensorId} = {Value} {Unit} ({Status}, changed {LastChanged:u})",
-                    reading.Id, reading.RawValue, reading.Unit, reading.Status, reading.LastChanged);
+                    reading.Id,
+                    reading.RawValue,
+                    reading.Unit,
+                    reading.Status,
+                    reading.LastChanged);
             }
         }
         catch (SensorReadException ex) when (ex.IsTransient)
@@ -72,13 +76,20 @@ public class BackgroundWorker(
             {
                 logger.LogInformation(
                     "Device {Name} ({Manufacturer} {Model}) in {Area}",
-                    device.Name, device.Manufacturer ?? "?", device.Model ?? "?", device.Area ?? "no area");
+                    device.Name,
+                    device.Manufacturer ?? "?",
+                    device.Model ?? "?",
+                    device.Area ?? "no area");
 
                 foreach (var entity in device.Entities)
                 {
                     logger.LogInformation(
                         "    {EntityId} = {State} {Unit} [{DeviceClass}] {Name}",
-                        entity.EntityId, entity.State, entity.Unit, entity.DeviceClass, entity.Name);
+                        entity.EntityId,
+                        entity.State,
+                        entity.Unit,
+                        entity.DeviceClass,
+                        entity.Name);
                 }
             }
         }
@@ -96,7 +107,9 @@ public class BackgroundWorker(
             logger.Log(
                 entry.Status == HealthStatus.Healthy ? LogLevel.Information : LogLevel.Error,
                 "Health check {Name}: {Status} - {Description}",
-                name, entry.Status, entry.Description);
+                name,
+                entry.Status,
+                entry.Description);
         }
     }
 }

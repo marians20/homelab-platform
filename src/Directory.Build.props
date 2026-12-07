@@ -1,0 +1,29 @@
+<Project>
+  <PropertyGroup>
+    <!-- Global output directory for all projects -->
+    <!--<BaseOutputPath>$(SolutionDir)artifacts\bin\</BaseOutputPath>-->
+    <!-- Remove custom intermediate path that causes duplicate AssemblyInfo generation -->
+    <!-- <BaseIntermediateOutputPath>$(SolutionDir)artifacts\obj\</BaseIntermediateOutputPath> -->
+  </PropertyGroup>
+
+  <PropertyGroup Label="Language">
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);1591</NoWarn>
+    <NoWarn>$(NoWarn);SA1306</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- Enforce code style in build -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+
+    <!-- Enable .NET analyzers -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+
+    <!-- Don't treat warnings as errors by default -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

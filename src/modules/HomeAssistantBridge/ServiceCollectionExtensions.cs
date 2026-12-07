@@ -51,14 +51,6 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
-    // "domain.object_id", e.g. sensor.living_room_temperature
-    private static bool IsEntityId(string? value) =>
-        value is not null
-        && value.Trim() is var v
-        && v.IndexOf('.') is > 0 and var dot
-        && dot < v.Length - 1
-        && !v.Any(char.IsWhiteSpace);
-
     internal static void ConfigureHttpClient(HttpClient http, HomeAssistantOptions options)
     {
         // Trailing slash so relative paths like "api/states/x" resolve correctly,
@@ -87,7 +79,7 @@ public static class ServiceCollectionExtensions
 
         // Every attempt may time out, plus exponential backoff (1s, 2s, 4s, ...) with jitter headroom.
         var backoffBudget = retryDelay * (Math.Pow(2, options.MaxRetries + 1) - 1);
-        resilience.TotalRequestTimeout.Timeout = attemptTimeout * (options.MaxRetries + 1) + backoffBudget;
+        resilience.TotalRequestTimeout.Timeout = (attemptTimeout * (options.MaxRetries + 1)) + backoffBudget;
 
         // Defaults (100 requests / 30s) never trip for a poller. Open the circuit after a handful
         // of mostly-failing attempts so an offline HA is not hammered. Sampling must be >= 2x attempt timeout.
@@ -97,4 +89,12 @@ public static class ServiceCollectionExtensions
             Math.Max(TimeSpan.FromSeconds(30).Ticks, attemptTimeout.Ticks * 2));
         resilience.CircuitBreaker.BreakDuration = TimeSpan.FromSeconds(15);
     }
+
+    // "domain.object_id", e.g. sensor.living_room_temperature
+    private static bool IsEntityId(string? value) =>
+        value is not null
+        && value.Trim() is var v
+        && v.IndexOf('.') is > 0 and var dot
+        && dot < v.Length - 1
+        && !v.Any(char.IsWhiteSpace);
 }

@@ -24,22 +24,6 @@ public sealed class HomeAssistantClientTests
         }
         """;
 
-    private static (HomeAssistantClient Client, FakeHttpMessageHandler Handler) Create(
-        FakeHttpMessageHandler handler,
-        string baseUrl = "https://ha.example.test",
-        int timeoutSeconds = 10)
-    {
-        // No resilience pipeline here: these tests cover the client's own mapping.
-        // HttpClient.Timeout stands in for any timeout surfacing as OperationCanceledException.
-        var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(timeoutSeconds) };
-        ServiceCollectionExtensions.ConfigureHttpClient(http, new HomeAssistantOptions
-        {
-            BaseUrl = new Uri(baseUrl),
-            Token = "test-token",
-        });
-        return (new HomeAssistantClient(http), handler);
-    }
-
     [Fact]
     public async Task GetStateAsync_parses_state_and_sends_bearer_token()
     {
@@ -162,5 +146,21 @@ public sealed class HomeAssistantClientTests
         var ex = await Assert.ThrowsAsync<SensorReadException>(() => client.PingAsync());
 
         Assert.Equal(SensorReadFailure.Unauthorized, ex.Failure);
+    }
+
+    private static (HomeAssistantClient Client, FakeHttpMessageHandler Handler) Create(
+        FakeHttpMessageHandler handler,
+        string baseUrl = "https://ha.example.test",
+        int timeoutSeconds = 10)
+    {
+        // No resilience pipeline here: these tests cover the client's own mapping.
+        // HttpClient.Timeout stands in for any timeout surfacing as OperationCanceledException.
+        var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(timeoutSeconds) };
+        ServiceCollectionExtensions.ConfigureHttpClient(http, new HomeAssistantOptions
+        {
+            BaseUrl = new Uri(baseUrl),
+            Token = "test-token",
+        });
+        return (new HomeAssistantClient(http), handler);
     }
 }

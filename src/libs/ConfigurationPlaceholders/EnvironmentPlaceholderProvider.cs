@@ -33,7 +33,7 @@ internal sealed partial class EnvironmentPlaceholderProvider : ConfigurationProv
             var value = CurrentValue(sources, key);
             if (value is not null && Placeholder().IsMatch(value))
             {
-                data[key] = Placeholder().Replace(value, match => Environment.GetEnvironmentVariable(match.Groups[1].Value) ?? "");
+                data[key] = Placeholder().Replace(value, match => Environment.GetEnvironmentVariable(match.Groups[1].Value) ?? string.Empty);
             }
         }
 
@@ -41,12 +41,6 @@ internal sealed partial class EnvironmentPlaceholderProvider : ConfigurationProv
     }
 
     public void Dispose() => _reloadSubscriptions.ForEach(subscription => subscription.Dispose());
-
-    private void Reload()
-    {
-        Load();
-        OnReload();
-    }
 
     // Same precedence as the configuration root: the last provider that has the key wins.
     private static string? CurrentValue(List<IConfigurationProvider> providers, string key)
@@ -78,4 +72,10 @@ internal sealed partial class EnvironmentPlaceholderProvider : ConfigurationProv
 
     [GeneratedRegex(@"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")]
     private static partial Regex Placeholder();
+
+    private void Reload()
+    {
+        Load();
+        OnReload();
+    }
 }

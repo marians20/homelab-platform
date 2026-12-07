@@ -7,15 +7,6 @@ namespace HomeAssistantBridge.Tests;
 
 public sealed class HomeAssistantOptionsTests
 {
-    private static IServiceProvider Build(Dictionary<string, string?> settings)
-    {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        var services = new ServiceCollection();
-        services.AddSingleton<IConfiguration>(configuration);
-        services.AddHomeAssistantBridge();
-        return services.BuildServiceProvider();
-    }
-
     [Fact]
     public void Binds_section_including_sensor_map()
     {
@@ -84,5 +75,14 @@ public sealed class HomeAssistantOptionsTests
         var ex = Assert.Throws<OptionsValidationException>(
             () => sp.GetRequiredService<IOptions<HomeAssistantOptions>>().Value);
         Assert.Contains(expectedMember, ex.Message);
+    }
+
+    private static IServiceProvider Build(Dictionary<string, string?> settings)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddHomeAssistantBridge();
+        return services.BuildServiceProvider();
     }
 }

@@ -1,0 +1,26 @@
+<Project>
+  <PropertyGroup Label="Packaging" Condition="'$(IsPackable)' == 'true'">
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Package metadata" Condition="'$(IsPackable)' == 'true'">
+    <Authors>Marian Spoiala</Authors>
+    <Company>Personal Project</Company>
+    <Copyright>© Marian Spoiala. All rights reserved.</Copyright>
+    <PackageProjectUrl>https://github.com/marians20/homelab-platform</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/marians20/homelab-platform</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseFile>LICENSE.txt</PackageLicenseFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>homelab</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup Label="StyleCop">
+    <PackageReference Include="StyleCop.Analyzers">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <Content Include="$(MSBuildThisFileDirectory)stylecop.json" Link="stylecop.json" />
+  </ItemGroup>
+
+</Project>

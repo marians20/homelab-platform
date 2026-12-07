@@ -37,6 +37,7 @@ internal sealed class HomeAssistantWebSocketClient(
     private volatile bool _disposed;
 
     /// <summary>Sends a command without extra fields (e.g. <c>config/device_registry/list</c>) and returns its result.</summary>
+    /// <typeparam name="T">The type the command's <c>result</c> is deserialized to.</typeparam>
     public async Task<T> SendCommandAsync<T>(
         string type,
         JsonTypeInfo<T> resultTypeInfo,
@@ -99,6 +100,70 @@ internal sealed class HomeAssistantWebSocketClient(
         return builder.Uri;
     }
 
+    private static async Task<JsonDocument> ReceiveHandshakeAsync(IWebSocketConnection connection, CancellationToken cancellationToken)
+    {
+        var message = await connection.ReceiveAsync(cancellationToken)
+            ?? throw new SensorReadException(
+                SensorReadFailure.Transient, "Home Assistant closed the WebSocket connection during authentication.");
+        return JsonDocument.Parse(message);
+    }
+
+    private static void ExpectType(JsonDocument message, string expected)
+    {
+        var actual = GetString(message.RootElement, "type");
+        if (actual != expected)
+        {
+            throw new SensorReadException(
+                SensorReadFailure.InvalidResponse,
+                $"Unexpected Home Assistant WebSocket message '{actual}' during authentication (expected '{expected}').");
+        }
+    }
+
+    private static SensorReadException ToException(string type, JsonElement root)
+    {
+        string? code = null, message = null;
+        if (root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object)
+        {
+            code = GetString(error, "code");
+            message = GetString(error, "message");
+        }
+
+        var failure = code switch
+        {
+            "unauthorized" or "not_allowed" => SensorReadFailure.Unauthorized,
+            "not_found" => SensorReadFailure.NotFound,
+            "timeout" or "unknown_error" or "home_assistant_error" => SensorReadFailure.Transient,
+            _ => SensorReadFailure.InvalidResponse,
+        };
+
+        var hint = failure == SensorReadFailure.Unauthorized
+            ? " Some commands (such as the registries) may require the token of an admin user."
+            : string.Empty;
+
+        return new SensorReadException(
+            failure, $"Home Assistant refused '{type}': {code ?? "error"} - {message ?? "no message"}.{hint}");
+    }
+
+    private static string? GetString(JsonElement element, string property) =>
+        element.ValueKind == JsonValueKind.Object
+        && element.TryGetProperty(property, out var value)
+        && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static string Serialize(Action<Utf8JsonWriter> writeProperties)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writeProperties(writer);
+            writer.WriteEndObject();
+        }
+
+        return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
     private async Task<JsonElement> ExecuteAsync(Session session, string type, CancellationToken cancellationToken)
     {
         var pending = new PendingCommand(type);
@@ -121,11 +186,12 @@ internal sealed class HomeAssistantWebSocketClient(
 
             try
             {
-                await session.Connection.SendAsync(Serialize(writer =>
+                var command = Serialize(writer =>
                 {
                     writer.WriteNumber("id", id);
                     writer.WriteString("type", type);
-                }), cancellationToken);
+                });
+                await session.Connection.SendAsync(command, cancellationToken);
             }
             catch
             {
@@ -197,11 +263,12 @@ internal sealed class HomeAssistantWebSocketClient(
             ExpectType(hello, "auth_required");
         }
 
-        await connection.SendAsync(Serialize(writer =>
+        var auth = Serialize(writer =>
         {
             writer.WriteString("type", "auth");
             writer.WriteString("access_token", options.Value.Token);
-        }), cancellationToken);
+        });
+        await connection.SendAsync(auth, cancellationToken);
 
         using var reply = await ReceiveHandshakeAsync(connection, cancellationToken);
         switch (GetString(reply.RootElement, "type"))
@@ -215,25 +282,6 @@ internal sealed class HomeAssistantWebSocketClient(
             default:
                 ExpectType(reply, "auth_ok");
                 return null;
-        }
-    }
-
-    private static async Task<JsonDocument> ReceiveHandshakeAsync(IWebSocketConnection connection, CancellationToken cancellationToken)
-    {
-        var message = await connection.ReceiveAsync(cancellationToken)
-            ?? throw new SensorReadException(
-                SensorReadFailure.Transient, "Home Assistant closed the WebSocket connection during authentication.");
-        return JsonDocument.Parse(message);
-    }
-
-    private static void ExpectType(JsonDocument message, string expected)
-    {
-        var actual = GetString(message.RootElement, "type");
-        if (actual != expected)
-        {
-            throw new SensorReadException(
-                SensorReadFailure.InvalidResponse,
-                $"Unexpected Home Assistant WebSocket message '{actual}' during authentication (expected '{expected}').");
         }
     }
 
@@ -322,51 +370,6 @@ internal sealed class HomeAssistantWebSocketClient(
         {
             logger.LogWarning(ex, "Ignoring malformed Home Assistant WebSocket message");
         }
-    }
-
-    private static SensorReadException ToException(string type, JsonElement root)
-    {
-        string? code = null, message = null;
-        if (root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object)
-        {
-            code = GetString(error, "code");
-            message = GetString(error, "message");
-        }
-
-        var failure = code switch
-        {
-            "unauthorized" or "not_allowed" => SensorReadFailure.Unauthorized,
-            "not_found" => SensorReadFailure.NotFound,
-            "timeout" or "unknown_error" or "home_assistant_error" => SensorReadFailure.Transient,
-            _ => SensorReadFailure.InvalidResponse,
-        };
-
-        var hint = failure == SensorReadFailure.Unauthorized
-            ? " Some commands (such as the registries) may require the token of an admin user."
-            : string.Empty;
-
-        return new SensorReadException(
-            failure, $"Home Assistant refused '{type}': {code ?? "error"} - {message ?? "no message"}.{hint}");
-    }
-
-    private static string? GetString(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(property, out var value)
-        && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
-
-    private static string Serialize(Action<Utf8JsonWriter> writeProperties)
-    {
-        var buffer = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            writeProperties(writer);
-            writer.WriteEndObject();
-        }
-
-        return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
     private sealed record PendingCommand(string Type)

@@ -45,32 +45,6 @@ public sealed class HomeAssistantDeviceCatalogTests
         ]
         """;
 
-    private static FakeHomeAssistantWebSocket Server()
-    {
-        var server = new FakeHomeAssistantWebSocket();
-        server.Results["config/device_registry/list"] = DevicesJson;
-        server.Results["config/entity_registry/list"] = EntitiesJson;
-        server.Results["config/area_registry/list"] = AreasJson;
-        server.Results["get_states"] = StatesJson;
-        return server;
-    }
-
-    private static ServiceProvider Build(FakeHomeAssistantWebSocket server)
-    {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["HomeAssistant:BaseUrl"] = "https://ha.example.test",
-            ["HomeAssistant:Token"] = "test-token",
-        }).Build();
-
-        var services = new ServiceCollection();
-        services.AddSingleton<IConfiguration>(configuration);
-        services.AddLogging();
-        services.AddSingleton<IWebSocketConnectionFactory>(server); // before AddHomeAssistantBridge's TryAdd
-        services.AddHomeAssistantBridge();
-        return services.BuildServiceProvider();
-    }
-
     [Fact]
     public async Task Lists_enabled_devices_with_entities_areas_and_states()
     {
@@ -130,12 +104,40 @@ public sealed class HomeAssistantDeviceCatalogTests
     }
 
     [Fact]
-    public void Entities_without_matching_state_or_names_fall_back_to_entity_id() =>
-        Assert.Equal(
-            "sensor.x",
-            HomeAssistantDeviceCatalog.Build(
-                [new("d", "D", null, null, null, null, null)],
-                [new("sensor.x", "d", null, " ", null)],
-                [],
-                [])[0].Entities[0].Name);
+    public void Entities_without_matching_state_or_names_fall_back_to_entity_id()
+    {
+        var devices = HomeAssistantDeviceCatalog.Build(
+            [new("d", "D", null, null, null, null, null)],
+            [new("sensor.x", "d", null, " ", null)],
+            [],
+            []);
+
+        Assert.Equal("sensor.x", devices[0].Entities[0].Name);
+    }
+
+    private static FakeHomeAssistantWebSocket Server()
+    {
+        var server = new FakeHomeAssistantWebSocket();
+        server.Results["config/device_registry/list"] = DevicesJson;
+        server.Results["config/entity_registry/list"] = EntitiesJson;
+        server.Results["config/area_registry/list"] = AreasJson;
+        server.Results["get_states"] = StatesJson;
+        return server;
+    }
+
+    private static ServiceProvider Build(FakeHomeAssistantWebSocket server)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["HomeAssistant:BaseUrl"] = "https://ha.example.test",
+            ["HomeAssistant:Token"] = "test-token",
+        }).Build();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddLogging();
+        services.AddSingleton<IWebSocketConnectionFactory>(server); // before AddHomeAssistantBridge's TryAdd
+        services.AddHomeAssistantBridge();
+        return services.BuildServiceProvider();
+    }
 }

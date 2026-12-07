@@ -40,7 +40,7 @@ public sealed class EnvironmentPlaceholderTests : IDisposable
     {
         var configuration = Build(new() { ["Token"] = $"${{{_variable}}}" });
 
-        Assert.Equal("", configuration["Token"]);
+        Assert.Equal(string.Empty, configuration["Token"]);
     }
 
     [Fact]
@@ -101,14 +101,14 @@ public sealed class EnvironmentPlaceholderTests : IDisposable
         Environment.SetEnvironmentVariable(_variable, "first");
         Environment.SetEnvironmentVariable(_otherVariable, "second");
         var source = new ReloadableSource();
-        source.Provider.Set("Token", $"${{{_variable}}}");
+        source.Provider.SetAndReload("Token", $"${{{_variable}}}");
 
         var configuration = new ConfigurationManager();
         ((IConfigurationBuilder)configuration).Add(source);
         configuration.AddEnvironmentPlaceholders();
         Assert.Equal("first", configuration["Token"]);
 
-        source.Provider.Set("Token", $"${{{_otherVariable}}}");
+        source.Provider.SetAndReload("Token", $"${{{_otherVariable}}}");
 
         Assert.Equal("second", configuration["Token"]);
     }
@@ -130,7 +130,7 @@ public sealed class EnvironmentPlaceholderTests : IDisposable
 
     private sealed class ReloadableProvider : ConfigurationProvider
     {
-        public void Set(string key, string value)
+        public void SetAndReload(string key, string value)
         {
             Data[key] = value;
             OnReload();

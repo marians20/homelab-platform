@@ -1,0 +1,5 @@
+is_global = true
+
+# Enforce EditorConfig settings during build
+build_property.EnforceCodeStyleInBuild = true
+build_property.EnableNETAnalyzers = true

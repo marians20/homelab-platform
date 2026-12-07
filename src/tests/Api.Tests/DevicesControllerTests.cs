@@ -11,10 +11,13 @@ public sealed class DevicesControllerTests(ApiFactory factory) : IClassFixture<A
     {
         factory.DeviceCatalog.Handler = () =>
         [
-            new Device("d1", "Thermostat", "Acme", "T-1000", "Living room",
-            [
-                new DeviceEntity("sensor.living_temperature", "Temperature", "sensor", "temperature", "°C", "21.5"),
-            ]),
+            new Device(
+                "d1",
+                "Thermostat",
+                "Acme",
+                "T-1000",
+                "Living room",
+                [new DeviceEntity("sensor.living_temperature", "Temperature", "sensor", "temperature", "°C", "21.5")]),
         ];
 
         using var response = await factory.CreateClient().GetAsync("/api/v1/devices");
