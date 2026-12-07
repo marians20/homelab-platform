@@ -2,6 +2,7 @@
   <Folder Name="/Libs/">
     <Project Path="libs/ConfigurationPlaceholders/ConfigurationPlaceholders.csproj" />
     <Project Path="libs/LoggingAndTelemetry/LoggingAndTelemetry.csproj" />
+    <Project Path="libs/RabbitMqAdapter/RabbitMqAdapter.csproj" />
   </Folder>
   <Folder Name="/Modules/">
     <Project Path="modules/HomeAssistantBridge.Abstractions/HomeAssistantBridge.Abstractions.csproj" />

@@ -1,8 +1,13 @@
 using ConfigurationPlaceholders;
 using HomeAssistantBridge;
+using LoggingAndTelemetry;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddEnvironmentPlaceholders();
+
+builder.AddSerilogLogging();
+builder.AddMetrics();
+builder.AddTracing();
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();

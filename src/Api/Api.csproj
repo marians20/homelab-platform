@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\modules\HomeAssistantBridge\HomeAssistantBridge.csproj" />
     <ProjectReference Include="..\libs\ConfigurationPlaceholders\ConfigurationPlaceholders.csproj" />
+    <ProjectReference Include="..\libs\LoggingAndTelemetry\LoggingAndTelemetry.csproj" />
   </ItemGroup>
 
 </Project>

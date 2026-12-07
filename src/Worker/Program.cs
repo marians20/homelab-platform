@@ -1,9 +1,14 @@
 using ConfigurationPlaceholders;
 using HomeAssistantBridge;
+using LoggingAndTelemetry;
 using Worker;
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Configuration.AddEnvironmentPlaceholders();
+
+builder.AddSerilogLogging();
+builder.AddMetrics();
+builder.AddTracing();
 
 builder.Services.AddHomeAssistantBridge();
 builder.Services.AddHealthChecks().AddHomeAssistant(timeout: TimeSpan.FromSeconds(30));

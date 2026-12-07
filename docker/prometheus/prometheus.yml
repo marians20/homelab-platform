@@ -1,0 +1,10 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  # The api and worker push metrics to the collector over OTLP; the collector serves them here.
+  - job_name: otel-collector
+    # Keep the job and instance labels the collector sets per service, instead of overwriting them.
+    honor_labels: true
+    static_configs:
+      - targets: ["otel-collector:8889"]

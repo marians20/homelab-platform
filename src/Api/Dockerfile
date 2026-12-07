@@ -4,10 +4,13 @@ FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Restore first, so the package layer is cached until a project file changes.
+# The Directory.* files hold the package versions and shared build settings restore needs.
+COPY Directory.Build.props Directory.Build.targets Directory.Packages.props nuget.config ./
 COPY Api/Api.csproj Api/
 COPY modules/HomeAssistantBridge/HomeAssistantBridge.csproj modules/HomeAssistantBridge/
 COPY modules/HomeAssistantBridge.Abstractions/HomeAssistantBridge.Abstractions.csproj modules/HomeAssistantBridge.Abstractions/
 COPY libs/ConfigurationPlaceholders/ConfigurationPlaceholders.csproj libs/ConfigurationPlaceholders/
+COPY libs/LoggingAndTelemetry/LoggingAndTelemetry.csproj libs/LoggingAndTelemetry/
 RUN dotnet restore Api/Api.csproj
 
 COPY . .

@@ -1,0 +1,9 @@
+apiVersion: 1
+
+providers:
+  - name: homelab
+    type: file
+    # Edits made in the UI are kept until Grafana restarts; save changes to the JSON file to keep them.
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards

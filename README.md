@@ -1,0 +1,146 @@
+# Homelab Platform
+
+A .NET platform for the home network. It reads sensors and devices from Home Assistant and exposes them through
+an HTTP API, with a background worker that polls them. Logs, metrics and traces go to a local observability stack.
+
+## What's inside
+
+| Part | Path | What it does |
+|---|---|---|
+| **Api** | `src/Api` | REST API (`GET /api/v1/devices`, …) with Swagger UI |
+| **Worker** | `src/Worker` | Background service: checks Home Assistant health and polls the configured sensors |
+| **HomeAssistantBridge** | `src/modules/HomeAssistantBridge` | Home Assistant adapter (REST + WebSocket). See its [README](src/modules/HomeAssistantBridge/README.md) |
+| **ConfigurationPlaceholders** | `src/libs/ConfigurationPlaceholders` | `${ENV_VAR}` placeholders in appsettings. See its [README](src/libs/ConfigurationPlaceholders/README.md) |
+| **LoggingAndTelemetry** | `src/libs/LoggingAndTelemetry` | Serilog (console + Seq), metrics and tracing (OTLP, Prometheus). See its [README](src/libs/LoggingAndTelemetry/README.md) |
+| **Tests** | `src/tests` | xUnit tests |
+| **Infrastructure** | `docker-compose.yml`, `docker/` | Postgres, RabbitMQ, Seq, OpenTelemetry Collector, Prometheus, Tempo, Grafana |
+
+```
+  Api ─┐                         ┌─► Tempo ──────┐
+       ├─ OTLP ─► OTel Collector ┤               ├─► Grafana
+Worker ┘                         └─► Prometheus ─┘
+   │
+   └──── logs ─────────────────────► Seq
+```
+
+## Prerequisites
+
+- [.NET SDK 11](https://dotnet.microsoft.com/download) (the projects target `net11.0`)
+- [Docker](https://www.docker.com/) with Docker Compose
+- A Home Assistant instance and a **long-lived access token** (Home Assistant → Profile → Security)
+
+Check the SDK with `dotnet --list-sdks`. If several are installed, make sure the `dotnet` you run sees 11.0.
+
+## Onboarding
+
+### 1. Clone and configure
+
+```shell
+git clone https://github.com/marians20/homelab-platform.git
+cd homelab-platform
+cp .env.example .env      # then fill in the passwords and HOME_ASSISTANT_API_KEY
+```
+
+`.env` is read by Docker Compose and is ignored by git. The Home Assistant URL and the sensor mappings are in
+`src/Api/appsettings.json` and `src/Worker/appsettings.json` (section `HomeAssistant`).
+
+### 2. Run everything in Docker
+
+```shell
+docker compose up -d --build
+```
+
+Open Swagger at http://localhost:5080/swagger and Grafana at http://localhost:3000. All URLs are in the
+[table below](#urls).
+
+### 3. Run the Api or Worker from your IDE (optional)
+
+Start the infrastructure, then run the app locally against it:
+
+```shell
+docker compose up -d postgres rabbitmq seq otel-collector tempo prometheus grafana
+```
+
+Locally, the Home Assistant token comes from [user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets),
+never from a committed file. Set it once per project:
+
+```shell
+cd src
+dotnet user-secrets set "HomeAssistant:Token" "<token>" --project Api
+dotnet user-secrets set "HomeAssistant:Token" "<token>" --project Worker
+```
+
+Then run with the `http` or `https` profile (`dotnet run --project Api`, or from Rider / Visual Studio).
+The browser opens on Swagger. In Development:
+
+- Logs go to the console and to Seq (`http://localhost:5341`).
+- Metrics are also served directly at http://localhost:9464/metrics (Api) and http://localhost:9465/metrics (Worker).
+- To send traces and metrics to the collector too, add `"OtlpEndpoint": "http://localhost:4317"` to the
+  `Observability` section of `appsettings.Development.json`.
+
+### 4. Build and test
+
+```shell
+cd src
+dotnet build HomelabPlatform.slnx
+dotnet test HomelabPlatform.slnx
+```
+
+Warnings are errors, and StyleCop and the .NET analyzers run on every build.
+
+## URLs
+
+| Service | URL | Login | Notes |
+|---|---|---|---|
+| Api / Swagger UI (Docker) | http://localhost:5080/swagger | | Port 5000 is taken on macOS by AirPlay Receiver |
+| Api / Swagger UI (IDE, `http`) | http://localhost:5114/swagger | | |
+| Api / Swagger UI (IDE, `https`) | https://localhost:7292/swagger | | |
+| OpenAPI document | `<api>/openapi/v1.json` | | |
+| Grafana | http://localhost:3000 | `admin` / `admin` | Asks for a new password on first login. Dashboard: **Homelab services** |
+| Prometheus | http://localhost:9090 | | Scrapes the collector every 5 s |
+| Seq | http://localhost:5341 | | No authentication |
+| RabbitMQ management | http://localhost:15672 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` from `.env` | AMQP on `localhost:5672` |
+| Postgres | `localhost:5432` | `POSTGRES_USER` / `POSTGRES_PASSWORD` from `.env` | Database `POSTGRES_DB` |
+| OTLP (collector) | `localhost:4317` (gRPC), `localhost:4318` (HTTP) | | Where apps send traces and metrics |
+| Api metrics (IDE only) | http://localhost:9464/metrics | | Prometheus format, Development only |
+| Worker metrics (IDE only) | http://localhost:9465/metrics | | Prometheus format, Development only |
+
+Tempo has no host port: browse traces in Grafana → Explore → **Tempo**.
+
+## Configuration
+
+Settings live in `appsettings.json` / `appsettings.Development.json` of each app. Anything can be overridden with
+an environment variable, using `__` for nesting (e.g. `Observability__SeqUrl`).
+
+| Section | What it configures |
+|---|---|
+| `HomeAssistant` | Base URL, token (`${HOME_ASSISTANT_API_KEY}`), timeouts, retries, logical sensor → entity id map |
+| `SensorPolling` (Worker) | Poll interval and which sensors to poll |
+| `Serilog` | Log levels (`MinimumLevel`, `Override`) |
+| `Observability` | `ServiceName`, `SeqUrl`, `SeqApiKey`, `OtlpEndpoint`, `PrometheusPort` |
+
+In Docker, `docker-compose.yml` points the apps at the containers (`http://seq`, `http://otel-collector:4317`) and
+sets `OTEL_METRIC_EXPORT_INTERVAL=5000`, so metrics reach Prometheus within a few seconds.
+
+## Observability
+
+- **Logs**: Seq. Every event carries `Application`, `TraceId` and `SpanId`, so a log line leads to its trace.
+- **Metrics**: Api and Worker → OTLP → collector → Prometheus → Grafana. The **Homelab services** dashboard
+  covers incoming requests, outgoing HTTP calls and the .NET runtime.
+- **Traces**: Api and Worker → OTLP → collector → Tempo → Grafana.
+
+The collector config is in `docker/otel-collector/config.yaml`, Prometheus in `docker/prometheus/prometheus.yml`,
+Tempo in `docker/tempo/tempo.yaml`, and Grafana's data sources and dashboards under `docker/grafana/`.
+To change the dashboard, edit it in Grafana, export its JSON and save it over
+`docker/grafana/dashboards/homelab-services.json`. UI edits are lost when Grafana restarts.
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| `NETSDK1045: The current .NET SDK does not support targeting .NET 11.0` | The `dotnet` on your PATH is older than 11. Install SDK 11 or call it by path (e.g. `~/.dotnet/dotnet`) |
+| `address already in use` on port 5000 | macOS AirPlay Receiver. The compose file already uses 5080 |
+| `container name "/seq" is already in use` | A container with that name exists outside this compose project. Remove it (`docker rm seq`) or rename the service |
+| Swagger: `Failed to fetch /openapi/v1.json` | Open Swagger on the https URL, or make sure `UseHttpsRedirection` runs before Swagger in `Program.cs` |
+| Home Assistant calls return 401 | Token missing or wrong: check `.env` (Docker) or user secrets (IDE) |
+| No metrics in Grafana | Check http://localhost:9090/targets: the `otel-collector` target must be **UP** |
