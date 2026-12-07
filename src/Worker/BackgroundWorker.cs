@@ -1,17 +1,27 @@
 using HomeAssistantBridge.Abstractions;
+using Messaging.Sensors;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
+using RabbitMqAdapter;
+using Worker.Mappers;
 
 namespace Worker;
 
-/// <summary>Periodically reads the configured sensors through <see cref="ISensorReader"/> and logs them.</summary>
+/// <summary>
+/// Periodically reads the configured sensors through <see cref="ISensorReader"/>, logs them, and publishes a
+/// <see cref="SensorReadingMessage"/> per reading plus a <see cref="SensorStatusChangedMessage"/> when a sensor's
+/// status changes.
+/// </summary>
 public class BackgroundWorker(
     ISensorReader sensorReader,
     IDeviceCatalog deviceCatalog,
     HealthCheckService healthChecks,
+    IMessagePublisher publisher,
     IOptions<SensorPollingOptions> options,
     ILogger<BackgroundWorker> logger) : BackgroundService
 {
+    private readonly SensorStatusTracker _statuses = new();
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await LogHealthAsync(stoppingToken);
@@ -52,6 +62,8 @@ public class BackgroundWorker(
                     reading.Unit,
                     reading.Status,
                     reading.LastChanged);
+
+                await PublishAsync(reading.ToMessage(), stoppingToken);
             }
         }
         catch (SensorReadException ex) when (ex.IsTransient)
@@ -110,6 +122,27 @@ public class BackgroundWorker(
                 name,
                 entry.Status,
                 entry.Description);
+        }
+    }
+
+    private async Task PublishAsync(SensorReadingMessage reading, CancellationToken stoppingToken)
+    {
+        var change = _statuses.ChangeFrom(reading);
+        try
+        {
+            await publisher.PublishSensorReadingAsync(reading, stoppingToken);
+            if (change is not null)
+            {
+                await publisher.PublishSensorStatusChangedAsync(change, stoppingToken);
+            }
+
+            _statuses.Remember(reading);
+        }
+        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+        {
+            // The broker is unreachable even after the publisher's retries. Readings are periodic, so carry on;
+            // an unpublished status change is published with the next reading.
+            logger.LogWarning(ex, "Publishing sensor {SensorId} failed.", reading.SensorId);
         }
     }
 }

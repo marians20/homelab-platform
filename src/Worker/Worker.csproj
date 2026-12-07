@@ -15,5 +15,11 @@
     <ProjectReference Include="..\modules\HomeAssistantBridge\HomeAssistantBridge.csproj" />
     <ProjectReference Include="..\libs\ConfigurationPlaceholders\ConfigurationPlaceholders.csproj" />
     <ProjectReference Include="..\libs\LoggingAndTelemetry\LoggingAndTelemetry.csproj" />
+    <ProjectReference Include="..\libs\Messaging.Sensors\Messaging.Sensors.csproj" />
+    <ProjectReference Include="..\libs\RabbitMqAdapter.Reliability\RabbitMqAdapter.Reliability.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Worker.Tests" />
   </ItemGroup>
 </Project>

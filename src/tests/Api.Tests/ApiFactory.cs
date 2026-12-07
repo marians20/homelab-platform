@@ -17,6 +17,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         // appsettings.json ships with an empty token, which fails options validation at startup.
         builder.UseSetting("HomeAssistant:Token", "test-token");
 
+        // Keep the message consumers away from any real broker on this machine: they would take its messages.
+        // Against an unreachable host they just keep retrying in the background.
+        builder.UseSetting("RabbitMq:Host", "rabbitmq.invalid");
+
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IDeviceCatalog>();

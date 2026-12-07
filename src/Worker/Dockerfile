@@ -11,6 +11,9 @@ COPY modules/HomeAssistantBridge/HomeAssistantBridge.csproj modules/HomeAssistan
 COPY modules/HomeAssistantBridge.Abstractions/HomeAssistantBridge.Abstractions.csproj modules/HomeAssistantBridge.Abstractions/
 COPY libs/ConfigurationPlaceholders/ConfigurationPlaceholders.csproj libs/ConfigurationPlaceholders/
 COPY libs/LoggingAndTelemetry/LoggingAndTelemetry.csproj libs/LoggingAndTelemetry/
+COPY libs/Messaging.Sensors/Messaging.Sensors.csproj libs/Messaging.Sensors/
+COPY libs/RabbitMqAdapter/RabbitMqAdapter.csproj libs/RabbitMqAdapter/
+COPY libs/RabbitMqAdapter.Reliability/RabbitMqAdapter.Reliability.csproj libs/RabbitMqAdapter.Reliability/
 RUN dotnet restore Worker/Worker.csproj
 
 COPY . .
