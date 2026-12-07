@@ -161,6 +161,6 @@ public sealed class SensorHistoryTests
         };
         var http = new HttpClient(handler);
         ServiceCollectionExtensions.ConfigureHttpClient(http, options);
-        return (new HomeAssistantSensorReader(new HomeAssistantClient(http), new StaticOptionsMonitor(options)), handler);
+        return (new HomeAssistantSensorReader(new HomeAssistantClient(http), new StaticOptionsMonitor(options), []), handler);
     }
 }

@@ -102,6 +102,13 @@ value that is not an entity id (`domain.object_id`) stops the application with a
 The `Sensors` map is read on every call, so edits to `appsettings.json` apply without a restart.
 `BaseUrl`, `Token` and the timeouts are read once at startup.
 
+### Other sources of mappings (`ISensorEntityMap`)
+
+An id that `Sensors` does not map is looked up in every registered `ISensorEntityMap`, in registration order,
+with one batched call per map. Configuration always wins. The SensorCatalog module registers one backed by the
+database, so the reader can read every sensor discovery found without touching `appsettings.json`. With no map
+registered, only `Sensors` is used.
+
 ### Why logical sensor ids?
 
 The application asks for `living-room.temperature`, not `sensor.living_room_temperature`. If you replace
@@ -183,7 +190,7 @@ which sensor (when applicable):
 
 | `Failure` | Cause | What to do |
 |---|---|---|
-| `NotConfigured` | Logical id not in `HomeAssistant:Sensors`. No request is sent. | Fix configuration. |
+| `NotConfigured` | Logical id not in `HomeAssistant:Sensors` nor in any `ISensorEntityMap`. No request is sent. | Fix configuration, or run discovery. |
 | `NotFound` | Mapped entity does not exist in Home Assistant. | Fix the entity id. |
 | `Unauthorized` | 401/403: token missing, wrong or revoked. | Fix the token. Not retried. |
 | `Transient` | Network error, timeout, 5xx, 408, 429, or requests paused after repeated failures. | Try again later. `ex.IsTransient` is `true`. |
@@ -211,7 +218,8 @@ Cancelling the `CancellationToken` throws the usual `OperationCanceledException`
 
 Home Assistant's REST API only knows entities. Devices (a thermostat exposing temperature, humidity
 and battery entities) are only available through its WebSocket API, which `IDeviceCatalog` uses.
-Use it to discover entity ids to put in `HomeAssistant:Sensors`:
+The SensorCatalog module uses it to discover temperature sensors. Use it yourself to find entity ids to put in
+`HomeAssistant:Sensors`:
 
 ```csharp
 public sealed class DeviceReport(IDeviceCatalog catalog)
@@ -301,40 +309,19 @@ retries.
 
 ## Example: Worker polling
 
-`Worker` uses the module to poll sensors and log readings. It adds its own section listing which
-logical sensors to poll:
-
-```json
-{
-  "HomeAssistant": {
-    "BaseUrl": "https://manunu.go.ro",
-    "Sensors": { "living-room.temperature": "sensor.living_room_temperature" }
-  },
-  "SensorPolling": {
-    "IntervalSeconds": 30,
-    "Sensors": [ "living-room.temperature" ]
-  }
-}
-```
-
-```shell
-export HOME_ASSISTANT_API_KEY="<token>"
-dotnet run --project Worker
-```
-
-On startup it logs the health check result, then one line per sensor per interval:
+`Worker` polls the enabled sensors of the sensor catalog (`src/modules/SensorCatalog`), which reads them through
+this module, and logs one line per sensor per interval:
 
 ```
 Health check home-assistant: Healthy - Home Assistant API is reachable.
-Sensor living-room.temperature = 21.4 °C (Ok, changed 2026-11-30 09:12:44Z)
+Sensor kitchen-thermometer-temperature = 15 °C (Ok, changed 2026-12-07 22:57:25Z)
 ```
 
 Transient failures are logged as warnings and retried at the next interval. Configuration
-problems (bad token, unmapped or unknown sensor) are logged as errors.
+problems (bad token, unknown sensor) are logged as errors.
 
-To find entity ids, set `"ListDevicesOnStartup": true` under `SensorPolling`. The Worker then logs every
-device and its entities once at startup (see [Listing devices](#listing-devices-idevicecatalog)); this
-works even while `SensorPolling:Sensors` is still empty.
+To see every device and its entities, set `"ListDevicesOnStartup": true` under `SensorPolling`. The Worker then
+logs them once at startup (see [Listing devices](#listing-devices-idevicecatalog)).
 
 To check a token by hand:
 

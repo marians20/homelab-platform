@@ -2,8 +2,10 @@ using ConfigurationPlaceholders;
 using HomeAssistantBridge;
 using LoggingAndTelemetry;
 using OpenTelemetry.Trace;
+using Persistence;
 using RabbitMqAdapter;
 using RabbitMqAdapter.Reliability;
+using SensorCatalog;
 using Worker;
 
 var builder = Host.CreateApplicationBuilder(args);
@@ -14,6 +16,8 @@ builder.AddMetrics();
 builder.AddTracing();
 
 builder.Services.AddHomeAssistantBridge();
+builder.Services.AddPersistence(builder.Configuration);
+builder.Services.AddSensorDiscovery();
 builder.Services.AddRabbitMq();
 builder.Services.AddRabbitMqPublisherReliability();
 

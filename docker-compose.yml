@@ -12,6 +12,11 @@ services:
       - "5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   rabbitmq:
     image: rabbitmq:4-management
@@ -91,10 +96,14 @@ services:
     container_name: api
     restart: unless-stopped
     depends_on:
-      - postgres
-      - rabbitmq
-      - seq
-      - otel-collector
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
+      seq:
+        condition: service_started
+      otel-collector:
+        condition: service_started
     environment:
       HOME_ASSISTANT_API_KEY: ${HOME_ASSISTANT_API_KEY}
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
@@ -114,10 +123,14 @@ services:
     container_name: worker
     restart: unless-stopped
     depends_on:
-      - postgres
-      - rabbitmq
-      - seq
-      - otel-collector
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
+      seq:
+        condition: service_started
+      otel-collector:
+        condition: service_started
     environment:
       HOME_ASSISTANT_API_KEY: ${HOME_ASSISTANT_API_KEY}
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}

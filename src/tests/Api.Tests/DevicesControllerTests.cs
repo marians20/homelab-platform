@@ -4,7 +4,8 @@ using HomeAssistantBridge.Abstractions;
 
 namespace Api.Tests;
 
-public sealed class DevicesControllerTests(ApiFactory factory) : IClassFixture<ApiFactory>
+[Collection(ApiCollection.Name)]
+public sealed class DevicesControllerTests(ApiFactory factory)
 {
     [Fact]
     public async Task List_returns_devices_as_camel_case_json()

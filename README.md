@@ -7,15 +7,17 @@ an HTTP API, with a background worker that polls them. Logs, metrics and traces 
 
 | Part | Path | What it does |
 |---|---|---|
-| **Api** | `src/Api` | REST API (`GET /api/v1/devices`, …) with Swagger UI |
-| **Worker** | `src/Worker` | Background service: checks Home Assistant health, polls the configured sensors and publishes their readings to RabbitMQ |
+| **Api** | `src/Api` | REST API (`GET /api/v1/devices`, `GET /api/v1/sensors`, `POST /api/v1/sensors/discover`, …) with Swagger UI |
+| **Worker** | `src/Worker` | Background service: checks Home Assistant health, discovers temperature sensors, polls the enabled ones and publishes their readings to RabbitMQ |
+| **Persistence** | `src/Persistence` | EF Core on PostgreSQL: the `DbContext`, entity configurations and migrations, applied at startup |
 | **HomeAssistantBridge** | `src/modules/HomeAssistantBridge` | Home Assistant adapter (REST + WebSocket). See its [README](src/modules/HomeAssistantBridge/README.md) |
+| **SensorCatalog** | `src/modules/SensorCatalog` | Temperature sensors discovered in Home Assistant, kept in the database. See its [README](src/modules/SensorCatalog/README.md) |
 | **ConfigurationPlaceholders** | `src/libs/ConfigurationPlaceholders` | `${ENV_VAR}` placeholders in appsettings. See its [README](src/libs/ConfigurationPlaceholders/README.md) |
 | **LoggingAndTelemetry** | `src/libs/LoggingAndTelemetry` | Serilog (console + Seq), metrics and tracing (OTLP, Prometheus). See its [README](src/libs/LoggingAndTelemetry/README.md) |
 | **Messaging.Sensors** | `src/libs/Messaging.Sensors` | Sensor messages (readings, status changes) the Worker publishes and the Api consumes. See its [README](src/libs/Messaging.Sensors/README.md) |
 | **RabbitMqAdapter** | `src/libs/RabbitMqAdapter` | Publish and consume JSON messages through RabbitMQ. See its [README](src/libs/RabbitMqAdapter/README.md) |
 | **RabbitMqAdapter.Reliability** | `src/libs/RabbitMqAdapter.Reliability` | Retries and circuit breakers for RabbitMqAdapter consumers and the publisher. See its [README](src/libs/RabbitMqAdapter.Reliability/README.md) |
-| **Tests** | `src/tests` | xUnit tests. The `RabbitMqAdapter*.Tests` projects start a RabbitMQ container, so they need Docker |
+| **Tests** | `src/tests` | xUnit tests. The `RabbitMqAdapter*.Tests` and `SensorCatalog.Tests` projects start containers, so they need Docker |
 | **Infrastructure** | `docker-compose.yml`, `docker/` | Postgres, RabbitMQ, Seq, OpenTelemetry Collector, Prometheus, Tempo, Grafana |
 
 ```
@@ -64,9 +66,9 @@ Start the infrastructure, then run the app locally against it:
 docker compose up -d postgres rabbitmq seq otel-collector tempo prometheus grafana
 ```
 
-Locally, the Home Assistant token and the RabbitMQ credentials come from
+Locally, the Home Assistant token, the RabbitMQ credentials and the database connection string come from
 [user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets), never from a committed file. Set them
-once per project, with the RabbitMQ user and password from `.env`:
+once per project, with the values from `.env`:
 
 ```shell
 cd src
@@ -74,6 +76,8 @@ for project in Api Worker; do
   dotnet user-secrets set "HomeAssistant:Token" "<token>" --project $project
   dotnet user-secrets set "RabbitMq:UserName" "<RABBITMQ_USER>" --project $project
   dotnet user-secrets set "RabbitMq:Password" "<RABBITMQ_PASSWORD>" --project $project
+  dotnet user-secrets set "ConnectionStrings:Postgres" \
+    "Host=localhost;Port=5432;Database=<POSTGRES_DB>;Username=<POSTGRES_USER>;Password=<POSTGRES_PASSWORD>" --project $project
 done
 ```
 
@@ -121,8 +125,10 @@ an environment variable, using `__` for nesting (e.g. `Observability__SeqUrl`).
 
 | Section | What it configures |
 |---|---|
-| `HomeAssistant` | Base URL, token (`${HOME_ASSISTANT_API_KEY}`), timeouts, retries, logical sensor → entity id map |
-| `SensorPolling` (Worker) | Poll interval and which sensors to poll |
+| `HomeAssistant` | Base URL, token (`${HOME_ASSISTANT_API_KEY}`), timeouts, retries, optional logical sensor → entity id map |
+| `ConnectionStrings:Postgres` | The database. Docker Compose builds it from `.env`; locally it is a user secret |
+| `SensorPolling` (Worker) | Poll interval, and whether to log every device at startup |
+| `SensorDiscovery` (Worker) | `IntervalMinutes` between two discovery runs (default 60) |
 | `RabbitMq` | Broker `Host`, `Port`, `UserName`, `Password` (Docker Compose sets them from `.env`) |
 | `Serilog` | Log levels (`MinimumLevel`, `Override`) |
 | `Observability` | `ServiceName`, `SeqUrl`, `SeqApiKey`, `OtlpEndpoint`, `PrometheusPort` |
@@ -139,6 +145,11 @@ sets `OTEL_METRIC_EXPORT_INTERVAL=5000`, so metrics reach Prometheus within a fe
   `publish sensors:reading.…` span and the Api's `deliver` span. In Grafana → Explore → Tempo, query
   `{resource.service.name="Worker"} >> {resource.service.name="Api"}`.
 
+The collector config is in `docker/otel-collector/config.yaml`, Prometheus in `docker/prometheus/prometheus.yml`,
+Tempo in `docker/tempo/tempo.yaml`, and Grafana's data sources and dashboards under `docker/grafana/`.
+To change the dashboard, edit it in Grafana, export its JSON and save it over
+`docker/grafana/dashboards/homelab-services.json`. UI edits are lost when Grafana restarts.
+
 ## Messaging
 
 The Worker publishes to the `sensors` exchange in RabbitMQ; the Api consumes from its own queues. See the
@@ -150,13 +161,13 @@ RabbitMQ management UI (http://localhost:15672) → Queues:
 | `….retry` | Failed messages waiting for their next attempt |
 | `….dlq` | Messages that failed every attempt: inspect, then move or purge them |
 
-The Worker only polls the sensors listed in `SensorPolling:Sensors` and mapped under `HomeAssistant:Sensors`. With
-none configured it publishes nothing.
+## Sensors
 
-The collector config is in `docker/otel-collector/config.yaml`, Prometheus in `docker/prometheus/prometheus.yml`,
-Tempo in `docker/tempo/tempo.yaml`, and Grafana's data sources and dashboards under `docker/grafana/`.
-To change the dashboard, edit it in Grafana, export its JSON and save it over
-`docker/grafana/dashboards/homelab-services.json`. UI edits are lost when Grafana restarts.
+The Worker discovers the temperature sensors of Home Assistant at startup and every hour, stores them in Postgres
+(`temperature_sensors`), and polls the enabled ones. New sensors are enabled automatically; sensors that disappear
+are flagged `missing`, never deleted. `GET /api/v1/sensors` lists them with their current values, and
+`POST /api/v1/sensors/discover` runs discovery on demand. See the
+[SensorCatalog README](src/modules/SensorCatalog/README.md).
 
 ## Troubleshooting
 

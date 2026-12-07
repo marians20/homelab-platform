@@ -9,6 +9,7 @@
   <Folder Name="/Modules/">
     <Project Path="modules/HomeAssistantBridge.Abstractions/HomeAssistantBridge.Abstractions.csproj" />
     <Project Path="modules/HomeAssistantBridge/HomeAssistantBridge.csproj" />
+    <Project Path="modules/SensorCatalog/SensorCatalog.csproj" />
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="tests/Api.Tests/Api.Tests.csproj" />
@@ -17,8 +18,10 @@
     <Project Path="tests/Messaging.Sensors.Tests/Messaging.Sensors.Tests.csproj" />
     <Project Path="tests/RabbitMqAdapter.Tests/RabbitMqAdapter.Tests.csproj" />
     <Project Path="tests/RabbitMqAdapter.Reliability.Tests/RabbitMqAdapter.Reliability.Tests.csproj" />
+    <Project Path="tests/SensorCatalog.Tests/SensorCatalog.Tests.csproj" />
     <Project Path="tests/Worker.Tests/Worker.Tests.csproj" />
   </Folder>
   <Project Path="Api/Api.csproj" />
+  <Project Path="Persistence/Persistence.csproj" />
   <Project Path="Worker/Worker.csproj" />
 </Solution>

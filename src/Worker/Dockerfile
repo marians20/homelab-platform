@@ -9,6 +9,8 @@ COPY Directory.Build.props Directory.Build.targets Directory.Packages.props nuge
 COPY Worker/Worker.csproj Worker/
 COPY modules/HomeAssistantBridge/HomeAssistantBridge.csproj modules/HomeAssistantBridge/
 COPY modules/HomeAssistantBridge.Abstractions/HomeAssistantBridge.Abstractions.csproj modules/HomeAssistantBridge.Abstractions/
+COPY modules/SensorCatalog/SensorCatalog.csproj modules/SensorCatalog/
+COPY Persistence/Persistence.csproj Persistence/
 COPY libs/ConfigurationPlaceholders/ConfigurationPlaceholders.csproj libs/ConfigurationPlaceholders/
 COPY libs/LoggingAndTelemetry/LoggingAndTelemetry.csproj libs/LoggingAndTelemetry/
 COPY libs/Messaging.Sensors/Messaging.Sensors.csproj libs/Messaging.Sensors/

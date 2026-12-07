@@ -7,11 +7,13 @@ namespace HomeAssistantBridge;
 /// <summary>
 /// <see cref="ISensorReader"/> backed by the Home Assistant REST API.
 /// Logical sensor ids are resolved to entity ids through <see cref="HomeAssistantOptions.Sensors"/>,
-/// which is read on every call so configuration reloads take effect without a restart.
+/// which is read on every call so configuration reloads take effect without a restart, and then
+/// through any registered <see cref="ISensorEntityMap"/>, in registration order.
 /// </summary>
 internal sealed class HomeAssistantSensorReader(
     HomeAssistantClient client,
-    IOptionsMonitor<HomeAssistantOptions> options) : ISensorReader
+    IOptionsMonitor<HomeAssistantOptions> options,
+    IEnumerable<ISensorEntityMap> maps) : ISensorReader
 {
     /// <summary>
     /// From this many distinct sensors upwards, one <c>GET /api/states</c> (all entities)
@@ -21,7 +23,7 @@ internal sealed class HomeAssistantSensorReader(
 
     public async Task<SensorReading> GetAsync(SensorId id, CancellationToken cancellationToken = default)
     {
-        var entityId = ResolveEntityId(id);
+        var entityId = await ResolveEntityIdAsync(id, cancellationToken);
 
         var state = await WithSensorId(id, () => client.GetStateAsync(entityId, cancellationToken))
             ?? throw NotFound(id, entityId);
@@ -39,12 +41,15 @@ internal sealed class HomeAssistantSensorReader(
     {
         ArgumentNullException.ThrowIfNull(ids);
 
-        // Resolve everything up front: a config error should not cost a network call.
-        var requested = ids.Select(id => (Id: id, EntityId: ResolveEntityId(id))).ToList();
-        if (requested.Count == 0)
+        var idList = ids.ToList();
+        if (idList.Count == 0)
         {
             return [];
         }
+
+        // Resolve everything up front: a mapping error should not cost a call to Home Assistant.
+        var entityIds = await ResolveEntityIdsAsync(idList, cancellationToken);
+        var requested = idList.Select(id => (Id: id, EntityId: entityIds[id])).ToList();
 
         var distinctEntities = requested.Select(r => r.EntityId).Distinct(StringComparer.Ordinal).ToList();
         var states = distinctEntities.Count >= BulkThreshold
@@ -74,7 +79,7 @@ internal sealed class HomeAssistantSensorReader(
             throw new ArgumentException($"'{nameof(from)}' ({from:O}) must be earlier than '{nameof(to)}' ({to:O}).", nameof(from));
         }
 
-        var entityId = ResolveEntityId(id);
+        var entityId = await ResolveEntityIdAsync(id, cancellationToken);
 
         return await WithSensorId(id, async () =>
         {
@@ -139,21 +144,58 @@ internal sealed class HomeAssistantSensorReader(
         return byEntity;
     }
 
-    private string ResolveEntityId(SensorId id)
+    private async Task<string> ResolveEntityIdAsync(SensorId id, CancellationToken cancellationToken) =>
+        (await ResolveEntityIdsAsync([id], cancellationToken))[id];
+
+    /// <summary>
+    /// Maps every id to its entity id: configuration first, then the extra maps for what is left.
+    /// Throws <see cref="SensorReadFailure.NotConfigured"/> for the first id nobody maps.
+    /// </summary>
+    private async Task<Dictionary<SensorId, string>> ResolveEntityIdsAsync(
+        IReadOnlyList<SensorId> ids,
+        CancellationToken cancellationToken)
     {
-        if (id.Value is null)
+        if (ids.Any(id => id.Value is null))
         {
-            throw new ArgumentException("Sensor id must not be default.", nameof(id));
+            throw new ArgumentException("Sensor id must not be default.", nameof(ids));
         }
 
-        if (!options.CurrentValue.Sensors.TryGetValue(id.Value, out var entityId) || string.IsNullOrWhiteSpace(entityId))
+        var configured = options.CurrentValue.Sensors;
+        var resolved = new Dictionary<SensorId, string>();
+        foreach (var id in ids)
+        {
+            if (configured.TryGetValue(id.Value, out var entityId) && !string.IsNullOrWhiteSpace(entityId))
+            {
+                resolved[id] = entityId.Trim();
+            }
+        }
+
+        foreach (var map in maps)
+        {
+            var pending = ids.Where(id => !resolved.ContainsKey(id)).Distinct().ToList();
+            if (pending.Count == 0)
+            {
+                break;
+            }
+
+            foreach (var (id, entityId) in await map.FindEntityIdsAsync(pending, cancellationToken))
+            {
+                if (!string.IsNullOrWhiteSpace(entityId))
+                {
+                    resolved.TryAdd(id, entityId.Trim());
+                }
+            }
+        }
+
+        var unmapped = ids.FirstOrDefault(id => !resolved.ContainsKey(id));
+        if (unmapped.Value is not null)
         {
             throw new SensorReadException(
                 SensorReadFailure.NotConfigured,
-                $"Sensor '{id}' is not mapped to a Home Assistant entity. Add it under HomeAssistant:Sensors.",
-                id);
+                $"Sensor '{unmapped}' is not mapped to a Home Assistant entity. Add it under HomeAssistant:Sensors or to the sensor catalog.",
+                unmapped);
         }
 
-        return entityId.Trim();
+        return resolved;
     }
 }

@@ -3,17 +3,19 @@ using Messaging.Sensors;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using RabbitMqAdapter;
+using SensorCatalog;
 using Worker.Mappers;
 
 namespace Worker;
 
 /// <summary>
-/// Periodically reads the configured sensors through <see cref="ISensorReader"/>, logs them, and publishes a
+/// Periodically reads the enabled sensors of the catalog through <see cref="ISensorReader"/>, logs them, and publishes a
 /// <see cref="SensorReadingMessage"/> per reading plus a <see cref="SensorStatusChangedMessage"/> when a sensor's
 /// status changes.
 /// </summary>
 public class BackgroundWorker(
     ISensorReader sensorReader,
+    ISensorCatalog sensorCatalog,
     IDeviceCatalog deviceCatalog,
     HealthCheckService healthChecks,
     IMessagePublisher publisher,
@@ -32,27 +34,26 @@ public class BackgroundWorker(
             await LogDevicesAsync(stoppingToken);
         }
 
-        if (settings.Sensors.Count == 0)
-        {
-            logger.LogWarning(
-                "No sensors to poll. Add logical sensor ids to {Section}:Sensors (and map them under HomeAssistant:Sensors).",
-                SensorPollingOptions.SectionName);
-            return;
-        }
-
-        var sensors = settings.Sensors.Select(s => new SensorId(s)).ToList();
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(settings.IntervalSeconds));
         do
         {
-            await PollAsync(sensors, stoppingToken);
+            await PollAsync(stoppingToken);
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    private async Task PollAsync(IReadOnlyList<SensorId> sensors, CancellationToken stoppingToken)
+    private async Task PollAsync(CancellationToken stoppingToken)
     {
         try
         {
+            // Read every time, so sensors discovered or disabled since the last poll are picked up.
+            var sensors = await sensorCatalog.GetPolledSensorIdsAsync(stoppingToken);
+            if (sensors.Count == 0)
+            {
+                logger.LogWarning("No sensors to poll: the catalog has no enabled sensors. Run discovery or enable some.");
+                return;
+            }
+
             foreach (var reading in await sensorReader.GetManyAsync(sensors, stoppingToken))
             {
                 logger.LogInformation(
@@ -74,6 +75,11 @@ public class BackgroundWorker(
         {
             // Configuration problem (bad token, unmapped or unknown sensor): keep running, but make it loud.
             logger.LogError(ex, "Sensor poll failed ({Failure}): {Message}", ex.Failure, ex.Message);
+        }
+        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+        {
+            // Most likely the database is unreachable. Keep polling rather than stop the host.
+            logger.LogError(ex, "Sensor poll failed, will retry next interval.");
         }
     }
 

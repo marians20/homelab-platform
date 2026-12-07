@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\modules\HomeAssistantBridge\HomeAssistantBridge.csproj" />
+    <ProjectReference Include="..\modules\SensorCatalog\SensorCatalog.csproj" />
     <ProjectReference Include="..\libs\ConfigurationPlaceholders\ConfigurationPlaceholders.csproj" />
     <ProjectReference Include="..\libs\LoggingAndTelemetry\LoggingAndTelemetry.csproj" />
     <ProjectReference Include="..\libs\Messaging.Sensors\Messaging.Sensors.csproj" />
