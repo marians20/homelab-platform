@@ -31,7 +31,7 @@ queue, and a queue carries one message type.
 
 ```csharp
 // With retries and a circuit breaker (RabbitMqAdapter.Reliability):
-builder.Services.AddReliableRabbitMqConsumer<SensorReadingMessage, SensorReadingLogger>(
+builder.Services.AddReliableRabbitMqConsumer<SensorReadingMessage, SensorReadingBroadcaster>(
     SensorTopics.Readings("api.sensor-readings"));
 
 // Or plain (failures go straight to the DLQ), and only one sensor:

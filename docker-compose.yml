@@ -113,6 +113,7 @@ services:
       Observability__SeqUrl: http://seq
       Observability__OtlpEndpoint: http://otel-collector:4317
       OTEL_METRIC_EXPORT_INTERVAL: 5000   # ms; the default is 60000
+      Cors__AllowedOrigins__1: http://localhost:8080   # the frontend container; [0] is the Vite dev server
     ports:
       - "5080:8080"   # 5000 is taken by macOS AirPlay Receiver
 
@@ -141,15 +142,17 @@ services:
       Observability__OtlpEndpoint: http://otel-collector:4317
       OTEL_METRIC_EXPORT_INTERVAL: 5000   # ms; the default is 60000
 
-  # frontend:
-  #   build:
-  #     context: ./frontend
-  #   container_name: frontend
-  #   restart: unless-stopped
-  #   depends_on:
-  #     - api
-  #   ports:
-  #     - "3000:80"
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:5080   # the Api as the browser sees it
+    container_name: frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "8080:80"   # 3000 is Grafana
 
 volumes:
   postgres-data:

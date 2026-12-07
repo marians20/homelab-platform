@@ -1,4 +1,5 @@
 using Api.Models;
+using Messaging.Sensors;
 using SensorCatalog;
 
 namespace Api.Mappers;
@@ -19,4 +20,12 @@ internal static class SensorMappers
             sensor.Reading?.Unit,
             sensor.Reading?.Status.ToString(),
             sensor.Reading?.LastChanged);
+
+    public static SensorReadingUpdate ToUpdate(this SensorReadingMessage message) =>
+        new(
+            message.SensorId,
+            message.NumericValue,
+            message.Unit,
+            message.Status.ToString(),
+            message.LastChanged);
 }

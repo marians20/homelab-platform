@@ -7,6 +7,7 @@ an HTTP API, with a background worker that polls them. Logs, metrics and traces 
 
 | Part | Path | What it does |
 |---|---|---|
+| **Frontend** | `frontend` | React + Material UI dashboard of the sensors, updated live over SignalR. See its [README](frontend/README.md) |
 | **Api** | `src/Api` | REST API (`GET /api/v1/devices`, `GET /api/v1/sensors`, `POST /api/v1/sensors/discover`, …) with Swagger UI |
 | **Worker** | `src/Worker` | Background service: checks Home Assistant health, discovers temperature sensors, polls the enabled ones and publishes their readings to RabbitMQ |
 | **Persistence** | `src/Persistence` | EF Core on PostgreSQL: the `DbContext`, entity configurations and migrations, applied at startup |
@@ -32,6 +33,7 @@ Worker ┘                         └─► Prometheus ─┘
 
 - [.NET SDK 11](https://dotnet.microsoft.com/download) (the projects target `net11.0`)
 - [Docker](https://www.docker.com/) with Docker Compose
+- [Node.js 22+](https://nodejs.org/), only to work on the frontend outside Docker
 - A Home Assistant instance and a **long-lived access token** (Home Assistant → Profile → Security)
 
 Check the SDK with `dotnet --list-sdks`. If several are installed, make sure the `dotnet` you run sees 11.0.
@@ -55,7 +57,8 @@ cp .env.example .env      # then fill in the passwords and HOME_ASSISTANT_API_KE
 docker compose up -d --build
 ```
 
-Open Swagger at http://localhost:5080/swagger and Grafana at http://localhost:3000. All URLs are in the
+Open the dashboard at http://localhost:8080, Swagger at http://localhost:5080/swagger and Grafana at
+http://localhost:3000. All URLs are in the
 [table below](#urls).
 
 ### 3. Run the Api or Worker from your IDE (optional)
@@ -103,6 +106,8 @@ Warnings are errors, and StyleCop and the .NET analyzers run on every build.
 
 | Service | URL | Login | Notes |
 |---|---|---|---|
+| Frontend (Docker) | http://localhost:8080 | | nginx serving the React build |
+| Frontend (dev server) | http://localhost:5173 | | `npm run dev` in `frontend/` |
 | Api / Swagger UI (Docker) | http://localhost:5080/swagger | | Port 5000 is taken on macOS by AirPlay Receiver |
 | Api / Swagger UI (IDE, `http`) | http://localhost:5114/swagger | | |
 | Api / Swagger UI (IDE, `https`) | https://localhost:7292/swagger | | |
@@ -129,6 +134,7 @@ an environment variable, using `__` for nesting (e.g. `Observability__SeqUrl`).
 | `ConnectionStrings:Postgres` | The database. Docker Compose builds it from `.env`; locally it is a user secret |
 | `SensorPolling` (Worker) | Poll interval, and whether to log every device at startup |
 | `SensorDiscovery` (Worker) | `IntervalMinutes` between two discovery runs (default 60) |
+| `Cors:AllowedOrigins` (Api) | Origins allowed to call the Api and its SignalR hub (the frontend). Compose adds the frontend container |
 | `RabbitMq` | Broker `Host`, `Port`, `UserName`, `Password` (Docker Compose sets them from `.env`) |
 | `Serilog` | Log levels (`MinimumLevel`, `Override`) |
 | `Observability` | `ServiceName`, `SeqUrl`, `SeqApiKey`, `OtlpEndpoint`, `PrometheusPort` |

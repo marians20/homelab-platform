@@ -1,0 +1,64 @@
+# Homelab frontend
+
+React app for the Homelab Platform Api: a dashboard of the temperature sensors and their values, updated live.
+
+Vite + TypeScript, Material UI, React Router, TanStack Query, and SignalR for the live readings.
+
+## Run
+
+Needs Node 22+. The Api must be running (Docker or IDE).
+
+```shell
+cd frontend
+npm install
+npm run dev        # http://localhost:5173
+```
+
+The app calls the Api at `VITE_API_URL`, `http://localhost:5080` (the Api in Docker) by default. For an Api run from
+the IDE, create `frontend/.env.local` (git-ignored):
+
+```shell
+VITE_API_URL=http://localhost:5114
+```
+
+The Api only answers origins listed in `Cors:AllowedOrigins` (`src/Api/appsettings.json`): `http://localhost:5173`
+(dev server), and in Docker also `http://localhost:8080` (the frontend container).
+
+| Command | Does |
+|---|---|
+| `npm run dev` | Dev server with hot reload |
+| `npm test` | Unit and component tests (Vitest, Testing Library, jsdom) |
+| `npm run lint` | oxlint |
+| `npm run build` | Type-check and build to `dist/` |
+
+In Docker (`docker compose up -d --build frontend`) nginx serves the build at http://localhost:8080. `VITE_API_URL`
+is baked in at build time (a compose build arg), because it is the URL the *browser* uses.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `src/layout/AppLayout.tsx` | Top bar, left navigation drawer (a slide-out on phones), main zone, Api activity bar |
+| `src/layout/navigation.tsx` | The drawer's pages. Add one here and its route in `src/App.tsx` |
+| `src/components/SidePanel.tsx` | Azure-style panel that slides in from the right: title, close, scrolling body, actions |
+| `src/components/Loader.tsx` | Centered spinner for loading content |
+| `src/settings/SettingsPanel.tsx` | Settings in a `SidePanel`: theme light / dark / auto, saved in the browser |
+| `src/pages/dashboard/` | The landing page: sensors grouped by area, live indicator, discovery |
+| `src/api/` | Api calls (`http.ts`, `sensors.ts`) and the live readings hook (`useLiveSensorReadings.ts`) |
+
+## How live values work
+
+The dashboard loads `GET /api/v1/sensors`, then connects to the Api's SignalR hub `/hubs/sensors`. Each reading the
+Worker publishes reaches the Api through RabbitMQ and is pushed to the browser, where it replaces that sensor's
+value in the query cache. The chip next to the title shows the connection: **Live**, **Connecting** or **Offline**.
+After a reconnect the list is reloaded, since readings may have been missed.
+
+## Using the side panel
+
+```tsx
+const [open, setOpen] = useState(false)
+
+<SidePanel open={open} onClose={() => setOpen(false)} title="Sensor" actions={<Button onClick={save}>Save</Button>}>
+  …
+</SidePanel>
+```

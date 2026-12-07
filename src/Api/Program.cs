@@ -1,4 +1,5 @@
 using Api.ErrorHandling;
+using Api.Hubs;
 using Api.Messaging;
 using ConfigurationPlaceholders;
 using HomeAssistantBridge;
@@ -21,13 +22,22 @@ builder.AddTracing();
 builder.Services.AddOpenApi();
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
+builder.Services.AddSignalR();
+
+// The frontend is served from its own origin. SignalR sends credentials, so origins are listed, never "*".
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy
+    .WithOrigins(allowedOrigins)
+    .AllowAnyHeader()
+    .AllowAnyMethod()
+    .AllowCredentials()));
 builder.Services.AddExceptionHandler<SensorReadExceptionHandler>();
 builder.Services.AddHomeAssistantBridge();
 builder.Services.AddPersistence(builder.Configuration);
 builder.Services.AddSensorCatalog();
 
 builder.Services.AddRabbitMq();
-builder.Services.AddReliableRabbitMqConsumer<SensorReadingMessage, SensorReadingLogger>(SensorTopics.Readings("api.sensor-readings"));
+builder.Services.AddReliableRabbitMqConsumer<SensorReadingMessage, SensorReadingBroadcaster>(SensorTopics.Readings("api.sensor-readings"));
 builder.Services.AddReliableRabbitMqConsumer<SensorStatusChangedMessage, SensorStatusChangedLogger>(SensorTopics.StatusChanges("api.sensor-status"));
 
 // RabbitMQ.Client traces consuming itself, continuing the trace the publisher started.
@@ -38,12 +48,14 @@ var app = builder.Build();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseHttpsRedirection();
+app.UseCors();
 
 // Enabled in every environment: the API only runs on the home network.
 app.MapOpenApi();
 app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "Homelab Platform API v1"));
 
 app.MapControllers();
+app.MapHub<SensorsHub>(SensorsHub.Path);
 
 var summaries = new[]
 {
