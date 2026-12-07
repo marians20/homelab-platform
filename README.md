@@ -13,7 +13,8 @@ an HTTP API, with a background worker that polls them. Logs, metrics and traces 
 | **ConfigurationPlaceholders** | `src/libs/ConfigurationPlaceholders` | `${ENV_VAR}` placeholders in appsettings. See its [README](src/libs/ConfigurationPlaceholders/README.md) |
 | **LoggingAndTelemetry** | `src/libs/LoggingAndTelemetry` | Serilog (console + Seq), metrics and tracing (OTLP, Prometheus). See its [README](src/libs/LoggingAndTelemetry/README.md) |
 | **RabbitMqAdapter** | `src/libs/RabbitMqAdapter` | Publish and consume JSON messages through RabbitMQ. See its [README](src/libs/RabbitMqAdapter/README.md) |
-| **Tests** | `src/tests` | xUnit tests. `RabbitMqAdapter.Tests` starts a RabbitMQ container, so it needs Docker |
+| **RabbitMqAdapter.Reliability** | `src/libs/RabbitMqAdapter.Reliability` | Retries and circuit breakers for RabbitMqAdapter consumers and the publisher. See its [README](src/libs/RabbitMqAdapter.Reliability/README.md) |
+| **Tests** | `src/tests` | xUnit tests. The `RabbitMqAdapter*.Tests` projects start a RabbitMQ container, so they need Docker |
 | **Infrastructure** | `docker-compose.yml`, `docker/` | Postgres, RabbitMQ, Seq, OpenTelemetry Collector, Prometheus, Tempo, Grafana |
 
 ```

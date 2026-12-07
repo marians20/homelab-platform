@@ -16,6 +16,7 @@ internal sealed class RabbitMqConsumer<TMessage, THandler>(
     RabbitMqConnection connection,
     MessageSubscription subscription,
     MessageDispatcher<TMessage, THandler> dispatcher,
+    IDeliveryStrategy strategy,
     IOptions<RabbitMqOptions> options,
     ILogger<RabbitMqConsumer<TMessage, THandler>> logger) : BackgroundService
     where THandler : IMessageHandler<TMessage>
@@ -46,9 +47,12 @@ internal sealed class RabbitMqConsumer<TMessage, THandler>(
             IChannel? channel = null;
             try
             {
-                channel = await (await connection.GetAsync(stoppingToken)).CreateChannelAsync(cancellationToken: stoppingToken);
+                // Confirms, so a strategy that republishes a message knows it arrived before the original is acked.
+                var options = new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true);
+                channel = await (await connection.GetAsync(stoppingToken)).CreateChannelAsync(options, stoppingToken);
                 await channel.BasicQosAsync(prefetchSize: 0, subscription.PrefetchCount, global: false, stoppingToken);
                 await Topology.DeclareConsumerQueueAsync(channel, subscription, stoppingToken);
+                await strategy.InitializeAsync(channel, subscription, stoppingToken);
                 return channel;
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
@@ -66,8 +70,9 @@ internal sealed class RabbitMqConsumer<TMessage, THandler>(
 
     private async Task OnReceivedAsync(IChannel channel, BasicDeliverEventArgs delivery, CancellationToken stoppingToken)
     {
-        var context = new MessageContext(delivery.BasicProperties.MessageId, delivery.RoutingKey, delivery.Redelivered);
-        var outcome = await dispatcher.DispatchAsync(delivery.Body, context, stoppingToken);
+        var context = MessageHeaders.ReadContext(delivery.BasicProperties, delivery.RoutingKey, delivery.Redelivered);
+        var message = new DeliveredMessage(delivery.Body, delivery.BasicProperties, context);
+        var outcome = await dispatcher.DispatchAsync(message, strategy, stoppingToken);
 
         // Not the stopping token: the broker must still hear the outcome while the app shuts down.
         switch (outcome)

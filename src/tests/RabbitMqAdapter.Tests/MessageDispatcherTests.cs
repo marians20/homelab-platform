@@ -1,19 +1,21 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using RabbitMQ.Client;
 
 namespace RabbitMqAdapter.Tests;
 
 public sealed class MessageDispatcherTests
 {
     private static readonly MessageContext Context = new("id-1", "sensor.kitchen", Redelivered: false);
+    private static readonly IDeliveryStrategy Strategy = new DefaultDeliveryStrategy(NullLogger<DefaultDeliveryStrategy>.Instance);
 
     [Fact]
     public async Task Valid_message_is_handled_and_acknowledged()
     {
         var (dispatcher, inbox) = Create<RecordingHandler>();
 
-        var outcome = await dispatcher.DispatchAsync(Json("""{"name":"kitchen","value":21}"""), Context, CancellationToken.None);
+        var outcome = await dispatcher.DispatchAsync(Deliver("""{"name":"kitchen","value":21}"""), Strategy, CancellationToken.None);
 
         Assert.Equal(DeliveryOutcome.Ack, outcome);
         Assert.True(inbox.TryTake(out var received));
@@ -28,7 +30,7 @@ public sealed class MessageDispatcherTests
     {
         var (dispatcher, inbox) = Create<RecordingHandler>();
 
-        var outcome = await dispatcher.DispatchAsync(Json(body), Context, CancellationToken.None);
+        var outcome = await dispatcher.DispatchAsync(Deliver(body), Strategy, CancellationToken.None);
 
         Assert.Equal(DeliveryOutcome.DeadLetter, outcome);
         Assert.False(inbox.TryTake(out _));
@@ -39,7 +41,7 @@ public sealed class MessageDispatcherTests
     {
         var (dispatcher, _) = Create<FailingHandler>();
 
-        var outcome = await dispatcher.DispatchAsync(Json("""{"name":"kitchen","value":21}"""), Context, CancellationToken.None);
+        var outcome = await dispatcher.DispatchAsync(Deliver("""{"name":"kitchen","value":21}"""), Strategy, CancellationToken.None);
 
         Assert.Equal(DeliveryOutcome.DeadLetter, outcome);
     }
@@ -49,12 +51,12 @@ public sealed class MessageDispatcherTests
     {
         var (dispatcher, _) = Create<CancelledHandler>();
 
-        var outcome = await dispatcher.DispatchAsync(Json("""{"name":"kitchen","value":21}"""), Context, new CancellationToken(canceled: true));
+        var outcome = await dispatcher.DispatchAsync(Deliver("""{"name":"kitchen","value":21}"""), Strategy, new CancellationToken(canceled: true));
 
         Assert.Equal(DeliveryOutcome.Requeue, outcome);
     }
 
-    private static ReadOnlyMemory<byte> Json(string json) => Encoding.UTF8.GetBytes(json);
+    private static DeliveredMessage Deliver(string json) => new(Encoding.UTF8.GetBytes(json), new BasicProperties(), Context);
 
     private static (MessageDispatcher<TestMessage, THandler> Dispatcher, Inbox Inbox) Create<THandler>()
         where THandler : class, IMessageHandler<TestMessage>

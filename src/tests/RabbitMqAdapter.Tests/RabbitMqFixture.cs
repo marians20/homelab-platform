@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using RabbitMQ.Client;
+using RabbitMQ.Client.Exceptions;
 using Testcontainers.RabbitMq;
 
 namespace RabbitMqAdapter.Tests;
@@ -48,4 +49,55 @@ public sealed class RabbitMqFixture : IAsyncLifetime
         UserName = User,
         Password = Password,
     }.CreateConnectionAsync();
+
+    /// <summary>
+    /// Waits until <paramref name="queue"/> has a consumer. A consumer declares and binds its queue in the background,
+    /// and until then a published message is dropped.
+    /// </summary>
+    public async Task WaitForConsumerAsync(string queue)
+    {
+        await using var connection = await ConnectAsync();
+
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            // A passive declare of a missing queue closes the channel, so use a fresh one each time.
+            await using var channel = await connection.CreateChannelAsync();
+            try
+            {
+                if ((await channel.QueueDeclarePassiveAsync(queue)).ConsumerCount > 0)
+                {
+                    return;
+                }
+            }
+            catch (OperationInterruptedException)
+            {
+                // Not declared yet.
+            }
+
+            await Task.Delay(100);
+        }
+
+        throw new TimeoutException($"No consumer on {queue} after 10 s.");
+    }
+
+    /// <summary>Polls <paramref name="queue"/> for up to 5 s until it holds <paramref name="expected"/> messages; returns the last count.</summary>
+    public async Task<uint> WaitForMessageCountAsync(string queue, uint expected)
+    {
+        await using var connection = await ConnectAsync();
+        await using var channel = await connection.CreateChannelAsync();
+
+        uint count = 0;
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            count = (await channel.QueueDeclarePassiveAsync(queue)).MessageCount;
+            if (count == expected)
+            {
+                break;
+            }
+
+            await Task.Delay(100);
+        }
+
+        return count;
+    }
 }
