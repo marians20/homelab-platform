@@ -27,4 +27,4 @@ public sealed record HeatingSettingsInfo(
     [Range(0.1, 3)] decimal GuardMargin,
     [Range(0.5, 5)] decimal LeadCeiling,
     [Range(30, 720)] int MaximumRunMinutes,
-    [Range(5, 120)] int StaleAfterMinutes);
+    [Range(5, 1440)] int StaleAfterMinutes);

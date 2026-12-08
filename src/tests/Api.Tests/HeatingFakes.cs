@@ -6,11 +6,13 @@ namespace Api.Tests;
 public sealed class FakeHeatingSetup : IHeatingSetup
 {
     public HeatingSettingsInfo Settings { get; set; } =
-        new(false, null, "Europe/Bucharest", 5m, 0.3m, 0.2m, 5, 5, 0.5m, 1.5m, 240, 15);
+        new(false, null, "Europe/Bucharest", 5m, 0.3m, 0.2m, 5, 5, 0.5m, 1.5m, 240, 240);
 
     public Dictionary<HeatingLevel, decimal> Levels { get; } = [];
 
     public List<ZoneTargetInfo> Targets { get; } = [];
+
+    public HeatingStatusInfo Status { get; set; } = new(false, false, "The controller has not run yet.", null, null, []);
 
     public Task<HeatingSettingsInfo> GetSettingsAsync(CancellationToken cancellationToken = default) => Task.FromResult(Settings);
 
@@ -37,6 +39,8 @@ public sealed class FakeHeatingSetup : IHeatingSetup
 
     public Task<IReadOnlyList<ZoneTargetInfo>> GetTargetsAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ZoneTargetInfo>>(Targets);
+
+    public Task<HeatingStatusInfo> GetStatusAsync(CancellationToken cancellationToken = default) => Task.FromResult(Status);
 }
 
 /// <summary>Zones in memory. A zone named <c>Taken</c> is refused as a duplicate.</summary>

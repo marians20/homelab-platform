@@ -14,7 +14,7 @@ public sealed class HeatingServicesTests(PostgresFixture postgres) : IClassFixtu
         var levels = postgres.SeededLevels;
 
         Assert.Equal(
-            new HeatingSettingsInfo(false, null, "Europe/Bucharest", 5m, 0.3m, 0.2m, 5, 5, 0.5m, 1.5m, 240, 15),
+            new HeatingSettingsInfo(false, null, "Europe/Bucharest", 5m, 0.3m, 0.2m, 5, 5, 0.5m, 1.5m, 240, 240),
             settings);
         Assert.Equal(21m, levels[HeatingLevel.Comfort]);
         Assert.Equal(18m, levels[HeatingLevel.Eco]);

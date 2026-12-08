@@ -16,7 +16,7 @@ partial class HomelabDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208053114_AddHeating";
+    public override string LastMigrationId => "20261208054547_AddHeatingStatus";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -291,10 +291,51 @@ partial class HomelabDbContextModelSnapshot : ModelSnapshot
                         MaximumRunMinutes = 240,
                         MinimumOffMinutes = 5,
                         MinimumOnMinutes = 5,
-                        StaleAfterMinutes = 15,
+                        StaleAfterMinutes = 240,
                         TimeZone = "Europe/Bucharest",
                         TurnOffAbove = 0.2m,
                         TurnOnBelow = 0.3m
+                    });
+            });
+
+        modelBuilder.Entity("Persistence.Entities.HeatingStatus", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                b.Property<bool>("BoilerOn")
+                    .HasColumnType("boolean")
+                    .HasColumnName("boiler_on");
+
+                b.Property<DateTimeOffset?>("EvaluatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("evaluated_at");
+
+                b.Property<DateTimeOffset?>("LastSwitchedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_switched_at");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)")
+                    .HasColumnName("reason");
+
+                b.HasKey("Id")
+                    .HasName("pk_heating_status");
+
+                b.ToTable("heating_status", t =>
+                    {
+                        t.HasCheckConstraint("ck_heating_status_single_row", "id = 1");
+                    });
+
+                b.HasData(
+                    new
+                    {
+                        Id = 1,
+                        BoilerOn = false,
+                        Reason = "The controller has not run yet."
                     });
             });
 
@@ -388,6 +429,55 @@ partial class HomelabDbContextModelSnapshot : ModelSnapshot
                     .HasName("pk_heating_zone_levels");
 
                 b.ToTable("heating_zone_levels");
+            });
+
+        modelBuilder.Entity("Persistence.Entities.HeatingZoneStatus", b =>
+            {
+                b.Property<int>("ZoneId")
+                    .HasColumnType("integer")
+                    .HasColumnName("zone_id");
+
+                b.Property<DateTimeOffset>("EvaluatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("evaluated_at");
+
+                b.Property<bool>("GuardDemand")
+                    .HasColumnType("boolean")
+                    .HasColumnName("guard_demand");
+
+                b.Property<bool>("Lead")
+                    .HasColumnType("boolean")
+                    .HasColumnName("lead");
+
+                b.Property<bool>("LeadDemand")
+                    .HasColumnType("boolean")
+                    .HasColumnName("lead_demand");
+
+                b.Property<string>("Level")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("level");
+
+                b.Property<string>("TargetSource")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("target_source");
+
+                b.Property<decimal>("TargetTemperature")
+                    .HasPrecision(4, 1)
+                    .HasColumnType("numeric(4,1)")
+                    .HasColumnName("target_temperature");
+
+                b.Property<decimal?>("Temperature")
+                    .HasPrecision(5, 2)
+                    .HasColumnType("numeric(5,2)")
+                    .HasColumnName("temperature");
+
+                b.HasKey("ZoneId")
+                    .HasName("pk_heating_zone_status");
+
+                b.ToTable("heating_zone_status");
             });
 
         modelBuilder.Entity("Persistence.Entities.TemperatureSensor", b =>
@@ -513,6 +603,16 @@ partial class HomelabDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_heating_zone_levels_heating_zones_zone_id");
+            });
+
+        modelBuilder.Entity("Persistence.Entities.HeatingZoneStatus", b =>
+            {
+                b.HasOne("Persistence.Entities.HeatingZone", null)
+                    .WithOne()
+                    .HasForeignKey("Persistence.Entities.HeatingZoneStatus", "ZoneId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_heating_zone_status_heating_zones_zone_id");
             });
 
         modelBuilder.Entity("heating_zone_sensors", b =>

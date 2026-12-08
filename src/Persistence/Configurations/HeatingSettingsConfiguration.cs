@@ -33,7 +33,7 @@ internal sealed class HeatingSettingsConfiguration : IEntityTypeConfiguration<He
             GuardMargin = 0.5m,
             LeadCeiling = 1.5m,
             MaximumRunMinutes = 240,
-            StaleAfterMinutes = 15,
+            StaleAfterMinutes = 240,
         });
     }
 }

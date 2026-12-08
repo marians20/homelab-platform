@@ -128,4 +128,27 @@ public sealed class HeatingControllersTests
         Assert.Equal("Comfort", target.GetProperty("level").GetString());
         Assert.True(target.GetProperty("lead").GetBoolean());
     }
+
+    [Fact]
+    public async Task Status_says_what_the_controller_decided_and_why()
+    {
+        _factory.HeatingSetup.Status = new HeatingStatusInfo(
+            true,
+            true,
+            "On: Office is 15.8 °C, below its minimum 16.0 °C",
+            FakeActuatorCatalog.Seen,
+            FakeActuatorCatalog.Seen,
+            [new ZoneStatusInfo(3, "Office", 15.8m, 16m, 18m, TargetSource.Program, HeatingLevel.Eco, false, false, true, FakeActuatorCatalog.Seen)]);
+
+        using var response = await _factory.CreateClient().GetAsync("/api/v1/heating/status");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(json.RootElement.GetProperty("boilerOn").GetBoolean());
+        Assert.Equal("On: Office is 15.8 °C, below its minimum 16.0 °C", json.RootElement.GetProperty("reason").GetString());
+        var office = json.RootElement.GetProperty("zones")[0];
+        Assert.Equal(15.8m, office.GetProperty("temperature").GetDecimal());
+        Assert.True(office.GetProperty("guardDemand").GetBoolean());
+        Assert.Equal("Program", office.GetProperty("source").GetString());
+    }
 }
