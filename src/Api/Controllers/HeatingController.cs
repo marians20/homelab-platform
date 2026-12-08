@@ -46,4 +46,13 @@ public class HeatingController(IHeatingSetup heating) : ControllerBase
     [ProducesResponseType<IReadOnlyList<ZoneTargetInfo>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<ZoneTargetInfo>>> GetTargets(CancellationToken cancellationToken) =>
         Ok(await heating.GetTargetsAsync(cancellationToken));
+
+    /// <summary>
+    /// What the controller last decided about the boiler and why, and each zone as it saw it: temperature, target, and
+    /// whether it asked for heat. The controller runs in the Worker every minute.
+    /// </summary>
+    [HttpGet("status")]
+    [ProducesResponseType<HeatingStatusInfo>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<HeatingStatusInfo>> GetStatus(CancellationToken cancellationToken) =>
+        Ok(await heating.GetStatusAsync(cancellationToken));
 }

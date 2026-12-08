@@ -46,6 +46,11 @@ public sealed class PostgresFixture : IAsyncLifetime
         await db.HeatingHolidays.ExecuteDeleteAsync();
         await db.TemperatureSensors.ExecuteDeleteAsync();
         await db.Actuators.ExecuteDeleteAsync();
+        await db.HeatingStatus.ExecuteUpdateAsync(s => s
+            .SetProperty(x => x.BoilerOn, false)
+            .SetProperty(x => x.LastSwitchedAt, (DateTimeOffset?)null)
+            .SetProperty(x => x.EvaluatedAt, (DateTimeOffset?)null)
+            .SetProperty(x => x.Reason, "The controller has not run yet."));
         await db.HeatingSettings.ExecuteUpdateAsync(s => s
             .SetProperty(x => x.Enabled, false)
             .SetProperty(x => x.BoilerActuatorId, (string?)null)
@@ -58,7 +63,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             .SetProperty(x => x.GuardMargin, 0.5m)
             .SetProperty(x => x.LeadCeiling, 1.5m)
             .SetProperty(x => x.MaximumRunMinutes, 240)
-            .SetProperty(x => x.StaleAfterMinutes, 15));
+            .SetProperty(x => x.StaleAfterMinutes, 240));
         foreach (var (level, temperature) in new[] { (HeatingLevel.Comfort, 21m), (HeatingLevel.Eco, 18m), (HeatingLevel.Night, 17m), (HeatingLevel.Frost, 7m) })
         {
             await db.HeatingLevels.Where(l => l.Level == level).ExecuteUpdateAsync(l => l.SetProperty(x => x.Temperature, temperature));

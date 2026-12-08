@@ -35,4 +35,9 @@ public interface IHeatingSetup
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The targets, ordered by zone name.</returns>
     Task<IReadOnlyList<ZoneTargetInfo>> GetTargetsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Reads what the controller last decided, and the zones as it saw them. Zones it has not seen yet are left out.</summary>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The status.</returns>
+    Task<HeatingStatusInfo> GetStatusAsync(CancellationToken cancellationToken = default);
 }

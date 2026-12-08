@@ -98,6 +98,39 @@ internal sealed class HeatingSetup(
             .ToList();
     }
 
+    /// <inheritdoc />
+    public async Task<HeatingStatusInfo> GetStatusAsync(CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var settings = await db.SettingsAsync(cancellationToken);
+        var status = await db.HeatingStatus.AsNoTracking().SingleAsync(cancellationToken);
+        var zones = await db.HeatingZoneStatuses.AsNoTracking()
+            .Join(db.HeatingZones, s => s.ZoneId, z => z.Id, (s, z) => new { Status = s, z.Name, z.MinimumTemperature })
+            .OrderBy(x => x.Name)
+            .ToListAsync(cancellationToken);
+
+        return new HeatingStatusInfo(
+            settings.Enabled,
+            status.BoilerOn,
+            status.Reason,
+            status.LastSwitchedAt,
+            status.EvaluatedAt,
+            zones
+                .Select(x => new ZoneStatusInfo(
+                    x.Status.ZoneId,
+                    x.Name,
+                    x.Status.Temperature,
+                    x.MinimumTemperature,
+                    x.Status.TargetTemperature,
+                    Enum.Parse<TargetSource>(x.Status.TargetSource),
+                    x.Status.Level,
+                    x.Status.Lead,
+                    x.Status.LeadDemand,
+                    x.Status.GuardDemand,
+                    x.Status.EvaluatedAt))
+                .ToList());
+    }
+
     private static HeatingSettingsInfo ToInfo(HeatingSettings s) =>
         new(
             s.Enabled,

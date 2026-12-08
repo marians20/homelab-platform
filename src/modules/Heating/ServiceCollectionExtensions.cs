@@ -19,4 +19,23 @@ public static class ServiceCollectionExtensions
         services.TryAddTransient<IHeatingHolidays, HeatingHolidays>();
         return services;
     }
+
+    /// <summary>
+    /// Registers the heating services and the controller that drives the boiler, run at startup and then every
+    /// <see cref="HeatingControllerOptions.IntervalSeconds"/>, bound to the <c>HeatingController</c> section.
+    /// Needs <c>AddPersistence</c> and <c>AddHomeAssistantBridge</c> (<c>ISensorReader</c>, <c>ISwitchController</c>).
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <returns>The same service collection.</returns>
+    public static IServiceCollection AddHeatingController(this IServiceCollection services)
+    {
+        services.AddHeating();
+        services.AddOptions<HeatingControllerOptions>()
+            .BindConfiguration(HeatingControllerOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.TryAddTransient<HeatingController>();
+        services.AddHostedService<HeatingControllerService>();
+        return services;
+    }
 }

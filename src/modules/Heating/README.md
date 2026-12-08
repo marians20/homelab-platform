@@ -1,8 +1,7 @@
 # Heating
 
-The heating schedule: zones, named levels, weekly programs, holidays, and manual holds and boosts. Every setting is
-stored in the database and changed through the Api. This module works out each zone's **target**. Nothing here
-switches the boiler yet: the controller that does is the next step.
+The heating: zones, named levels, weekly programs, holidays, and manual holds and boosts, all stored in the database
+and changed through the Api; and the **controller** in the Worker that switches the boiler from them every minute.
 
 ## Model
 
@@ -16,6 +15,8 @@ switches the boiler yet: the controller that does is the next step.
 | `heating_holidays` | Holidays and away periods: start, end, level, priority, and one zone or every zone |
 | `heating_overrides` | A zone's manual hold (a temperature until a time) or boost (heat for N minutes) |
 | `heating_settings` | One row: the global switch, the boiler actuator, the time zone, and the controller's settings below |
+| `heating_status` | One row: what the controller last decided about the boiler, when it last switched it, and why |
+| `heating_zone_status` | Each zone as the controller last saw it: temperature, target, and whether it asked for heat |
 
 The migration seeds these settings. **Heating starts off**, so a deploy never starts driving the boiler by itself.
 
@@ -30,7 +31,7 @@ The migration seeds these settings. **Heating starts off**, so a deploy never st
 | `guardMargin` | 0.5 °C | A zone under its minimum asks for heat until minimum + 0.5 |
 | `leadCeiling` | 1.5 °C | While a cold zone is heated, a leading zone may get up to target + 1.5 |
 | `maximumRunMinutes` | 240 | The longest the boiler runs without a break |
-| `staleAfterMinutes` | 15 | A sensor reading older than this is ignored |
+| `staleAfterMinutes` | 240 | A reading older than this is ignored. Thermometers only report when the value changes, up to about 3 h apart in a steady room |
 
 ## How a zone's target is worked out
 
@@ -48,6 +49,38 @@ The first rule that applies wins (`TargetResolver`):
 
 `GET /api/v1/heating/targets` shows every zone's target, what decided it, whether it leads, and when it next changes.
 
+## The controller
+
+`HeatingControllerService` runs in the Worker at startup and then every `HeatingController:IntervalSeconds`
+(default 60). On each run:
+
+1. **Temperatures.** A zone's temperature is the average of its sensors' readings that are OK, numeric and not
+   older than `staleAfterMinutes`. Sensors that discovery flagged missing are skipped. A zone with no usable
+   reading asks for nothing.
+2. **Targets**, as above.
+3. **Who asks for heat:**
+   - A **leading** zone asks once below target − `turnOnBelow`, and keeps asking until above target +
+     `turnOffAbove`. A boost asks until target + `leadCeiling`.
+   - **Any** zone asks once below its **minimum**, and keeps asking until above minimum + `guardMargin`. This is
+     not acted on while a leading zone is already at target + `leadCeiling` or more, so a cold room does not
+     overheat the lead room. While heating is off the minimums don't count; only the frost floor does.
+4. **The boiler** is on if any zone asks. A switch is held for at least `minimumOnMinutes` /
+   `minimumOffMinutes`, and the boiler stops after `maximumRunMinutes` without a break.
+5. **The relay** (the actuator in `boilerActuatorId`, else the only one of kind `Boiler`) is set when it differs
+   from the decision. Each switch is logged with its reason, e.g. `On: Office is 15.8 °C, below its minimum
+   16.0 °C`. The run is saved in `heating_status` and `heating_zone_status`.
+
+Who owns the relay:
+
+- **Heating on:** the controller does. A relay switched by hand is set back on the next run.
+- **Heating off:** the controller leaves the relay alone, unless a zone falls below the frost floor. It then turns
+  the boiler on, and off again once that zone is warm.
+
+If Home Assistant can't be read or the relay can't be set, the run is skipped (logged as a warning). The relay
+keeps its state and the next run tries again.
+
+`GET /api/v1/heating/status` shows the last decision, its reason, and each zone as the controller saw it.
+
 ## API
 
 | Endpoint | Does |
@@ -55,6 +88,7 @@ The first rule that applies wins (`TargetResolver`):
 | `GET`/`PUT /api/v1/heating/settings` | Reads or replaces the settings (every field is sent) |
 | `GET`/`PUT /api/v1/heating/levels` | Reads the levels, or changes the ones sent: `{ "Comfort": 21.5 }` |
 | `GET /api/v1/heating/targets` | Every zone's target right now |
+| `GET /api/v1/heating/status` | What the controller last decided about the boiler, why, and each zone as it saw it |
 | `GET`/`POST /api/v1/heating/zones` | Lists the zones, or adds one: `{ "name": "Office", "sensorIds": ["office-temperature"] }` |
 | `GET`/`PUT`/`DELETE /api/v1/heating/zones/{id}` | Reads, changes or deletes a zone (its program, override and own holidays go with it) |
 | `PUT /api/v1/heating/zones/{id}/program` | Replaces the program: `[{ "days": ["Monday"], "time": "06:30", "level": "Comfort", "lead": true }]` |
@@ -69,13 +103,18 @@ unknown zone or holiday answers 404.
 
 ## Registration
 
-Needs `AddPersistence`.
+Needs `AddPersistence`; the controller also needs `AddHomeAssistantBridge`.
 
 ```csharp
-builder.Services.AddHeating();
+builder.Services.AddHeating();              // Api: settings, zones, programs, holidays, targets, status
+builder.Services.AddHeatingController();    // Worker: the above + the controller every interval
 ```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `HeatingController:IntervalSeconds` | `60` | Seconds between two controller runs (10–600) |
 
 ## Tests
 
-`src/tests/Heating.Tests`: the target rules as plain unit tests, and the services against a PostgreSQL container
-(needs Docker).
+`src/tests/Heating.Tests`: the target and boiler rules as plain unit tests, and the services and the controller
+against a PostgreSQL container with a fake Home Assistant (needs Docker).

@@ -13,7 +13,7 @@ an HTTP API, with a background worker that polls them. Logs, metrics and traces 
 | **Persistence** | `src/Persistence` | EF Core on PostgreSQL: the `DbContext`, entity configurations and migrations, applied at startup |
 | **HomeAssistantBridge** | `src/modules/HomeAssistantBridge` | Home Assistant adapter (REST + WebSocket). See its [README](src/modules/HomeAssistantBridge/README.md) |
 | **Actuators** | `src/modules/Actuators` | Execution elements: Home Assistant switches in the database, which the platform turns on and off; the boiler relay is kind `Boiler`. See its [README](src/modules/Actuators/README.md) |
-| **Heating** | `src/modules/Heating` | The heating schedule: zones, named levels, weekly programs, holidays, holds and boosts, all stored in the database, and each zone's current target. See its [README](src/modules/Heating/README.md) |
+| **Heating** | `src/modules/Heating` | The heating: zones, named levels, weekly programs, holidays, holds and boosts, all stored in the database, and the controller that switches the boiler from them every minute. See its [README](src/modules/Heating/README.md) |
 | **SensorCatalog** | `src/modules/SensorCatalog` | Temperature sensors discovered in Home Assistant, kept in the database. See its [README](src/modules/SensorCatalog/README.md) |
 | **ConfigurationPlaceholders** | `src/libs/ConfigurationPlaceholders` | `${ENV_VAR}` placeholders in appsettings. See its [README](src/libs/ConfigurationPlaceholders/README.md) |
 | **LoggingAndTelemetry** | `src/libs/LoggingAndTelemetry` | Serilog (console + Seq), metrics and tracing (OTLP, Prometheus). See its [README](src/libs/LoggingAndTelemetry/README.md) |
@@ -136,6 +136,7 @@ an environment variable, using `__` for nesting (e.g. `Observability__SeqUrl`).
 | `ConnectionStrings:Postgres` | The database. Docker Compose builds it from `.env`; locally it is a user secret |
 | `SensorPolling` (Worker) | Poll interval, and whether to log every device at startup |
 | `ActuatorDiscovery` (Worker) | `IntervalMinutes` between two switch discovery runs (default 60) |
+| `HeatingController` (Worker) | `IntervalSeconds` between two heating controller runs (default 60) |
 | `SensorDiscovery` (Worker) | `IntervalMinutes` between two discovery runs (default 60) |
 | `Cors:AllowedOrigins` (Api) | Origins allowed to call the Api and its SignalR hub: the Vite dev server. The frontend container needs none, its nginx proxies the Api |
 | `RabbitMq` | Broker `Host`, `Port`, `UserName`, `Password` (Docker Compose sets them from `.env`) |
@@ -181,8 +182,10 @@ are flagged `missing`, never deleted. `GET /api/v1/sensors` lists them with thei
 ## Heating
 
 Zones, levels, weekly programs, holidays and manual holds/boosts live in Postgres and are set through
-`/api/v1/heating/…`. Each zone's current target, and what decided it, is at `GET /api/v1/heating/targets`. Heating
-starts **off**; nothing switches the boiler yet. See the [Heating README](src/modules/Heating/README.md).
+`/api/v1/heating/…`. The Worker's controller switches the boiler from them every minute; what it decided and why is
+at `GET /api/v1/heating/status`. Heating starts **off**: the controller then leaves the relay alone unless a zone
+falls below the frost floor (5 °C). Turn it on with `PUT /api/v1/heating/settings`. See the
+[Heating README](src/modules/Heating/README.md).
 
 ## Troubleshooting
 

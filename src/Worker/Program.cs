@@ -1,5 +1,6 @@
 using Actuators;
 using ConfigurationPlaceholders;
+using Heating;
 using HomeAssistantBridge;
 using LoggingAndTelemetry;
 using OpenTelemetry.Trace;
@@ -20,6 +21,7 @@ builder.Services.AddHomeAssistantBridge();
 builder.Services.AddPersistence(builder.Configuration);
 builder.Services.AddSensorDiscovery();
 builder.Services.AddActuatorDiscovery();
+builder.Services.AddHeatingController();
 builder.Services.AddRabbitMq();
 builder.Services.AddRabbitMqPublisherReliability();
 
