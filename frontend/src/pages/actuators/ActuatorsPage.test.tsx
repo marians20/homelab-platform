@@ -19,6 +19,7 @@ const actuator = (id: string, extra: Partial<Actuator>): Actuator => ({
 })
 
 let list: Actuator[]
+let heatingOn: boolean
 let fetchMock: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
@@ -27,9 +28,13 @@ beforeEach(() => {
     actuator('printer-plug', { name: 'Printer Plug', area: 'Office', state: 'On' }),
     actuator('old-plug', { name: 'Old Plug', missing: true, state: null }),
   ]
+  heatingOn = false
   // A tiny fake Api: GET lists, PUT .../state and .../kind change one actuator and return it.
   fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname
+    if (path === '/api/v1/heating/settings') {
+      return new Response(JSON.stringify({ enabled: heatingOn, boilerActuatorId: null }), { status: 200 })
+    }
     if (init?.method === 'PUT') {
       const [, , , , id, what] = path.split('/')
       const body = JSON.parse(init.body as string)
@@ -62,6 +67,16 @@ describe('ActuatorsPage', () => {
     const [url, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'PUT')!
     expect(url).toMatch(/\/api\/v1\/actuators\/centrala\/state$/)
     expect(JSON.parse(init.body)).toEqual({ on: true })
+  })
+
+  it('locks the boiler while heating is on, since the controller owns it', async () => {
+    heatingOn = true
+    renderWithProviders(<ActuatorsPage />)
+
+    const card = within(await screen.findByRole('article', { name: 'Centrala' }))
+    expect(await card.findByText('Controlled by heating')).toBeInTheDocument()
+    expect(card.getByRole('switch')).toBeDisabled()
+    expect(within(screen.getByRole('article', { name: 'Printer Plug' })).getByRole('switch')).toBeEnabled()
   })
 
   it('cannot switch a missing actuator', async () => {

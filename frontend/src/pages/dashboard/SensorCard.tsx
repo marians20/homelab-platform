@@ -8,7 +8,7 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import type { Sensor } from '../../api/sensors'
 import { SensorSparkline } from './SensorSparkline'
-import { timeAgo } from './timeAgo'
+import { timeAgo } from '../../utils/timeAgo'
 
 interface SensorCardProps {
   sensor: Sensor
