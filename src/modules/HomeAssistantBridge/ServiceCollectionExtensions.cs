@@ -11,7 +11,8 @@ namespace HomeAssistantBridge;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the Home Assistant adapter (<see cref="ISensorReader"/>), bound to the
+    /// Registers the Home Assistant adapter (<see cref="ISensorReader"/>, <see cref="ISwitchController"/> and
+    /// <see cref="IDeviceCatalog"/>), bound to the
     /// <c>HomeAssistant</c> configuration section. Configuration is validated at startup,
     /// so a missing URL or token fails fast.
     /// </summary>
@@ -42,6 +43,7 @@ public static class ServiceCollectionExtensions
                 ConfigureResilience(resilience, sp.GetRequiredService<IOptions<HomeAssistantOptions>>().Value));
 
         services.AddTransient<ISensorReader, HomeAssistantSensorReader>();
+        services.AddTransient<ISwitchController, HomeAssistantSwitchController>();
 
         // One shared WebSocket connection for registry queries; disposed with the container.
         services.TryAddSingleton<IWebSocketConnectionFactory, ClientWebSocketConnectionFactory>();

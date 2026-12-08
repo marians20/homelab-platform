@@ -8,6 +8,8 @@ public sealed class HomelabDbContext(DbContextOptions<HomelabDbContext> options)
 {
     public DbSet<TemperatureSensor> TemperatureSensors => Set<TemperatureSensor>();
 
+    public DbSet<Actuator> Actuators => Set<Actuator>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(HomelabDbContext).Assembly);
 }

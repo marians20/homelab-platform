@@ -7,11 +7,13 @@
     <Project Path="libs/RabbitMqAdapter.Reliability/RabbitMqAdapter.Reliability.csproj" />
   </Folder>
   <Folder Name="/Modules/">
+    <Project Path="modules/Actuators/Actuators.csproj" />
     <Project Path="modules/HomeAssistantBridge.Abstractions/HomeAssistantBridge.Abstractions.csproj" />
     <Project Path="modules/HomeAssistantBridge/HomeAssistantBridge.csproj" />
     <Project Path="modules/SensorCatalog/SensorCatalog.csproj" />
   </Folder>
   <Folder Name="/Tests/">
+    <Project Path="tests/Actuators.Tests/Actuators.Tests.csproj" />
     <Project Path="tests/Api.Tests/Api.Tests.csproj" />
     <Project Path="tests/ConfigurationPlaceholders.Tests/ConfigurationPlaceholders.Tests.csproj" />
     <Project Path="tests/HomeAssistantBridge.Tests/HomeAssistantBridge.Tests.csproj" />

@@ -78,20 +78,46 @@ internal sealed class HomeAssistantClient(HttpClient http)
         return perEntity.Count == 0 ? [] : perEntity[0];
     }
 
+    /// <summary>
+    /// Calls <c>POST /api/services/{domain}/{service}</c> for one entity, e.g. <c>switch/turn_on</c>.
+    /// Returns the states that changed while the call ran, which may or may not include the entity:
+    /// a slow device reports its new state later.
+    /// </summary>
+    public async Task<IReadOnlyList<HaState>> CallServiceAsync(
+        string domain,
+        string service,
+        string entityId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(entityId);
+
+        using var body = JsonContent.Create(new HaServiceCall(entityId), HaJsonContext.Default.HaServiceCall);
+        return await SendAsync(
+                $"api/services/{Uri.EscapeDataString(domain)}/{Uri.EscapeDataString(service)}",
+                HaJsonContext.Default.ListHaState,
+                cancellationToken,
+                body)
+            ?? throw new SensorReadException(
+                SensorReadFailure.NotFound, $"Home Assistant has no service '{domain}.{service}'.");
+    }
+
     // ISO 8601 in UTC, as Home Assistant expects; '+' must be escaped inside a URL.
     private static string FormatTimestamp(DateTimeOffset value) =>
         Uri.EscapeDataString(value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.ffffff'+00:00'", CultureInfo.InvariantCulture));
 
+    /// <summary>Sends a GET, or a POST when <paramref name="body"/> is given, and reads the JSON answer.</summary>
     private async Task<T?> SendAsync<T>(
         string relativeUri,
         JsonTypeInfo<T> typeInfo,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        HttpContent? body = null)
         where T : class
     {
         HttpResponseMessage response;
         try
         {
-            response = await http.GetAsync(relativeUri, cancellationToken);
+            using var request = new HttpRequestMessage(body is null ? HttpMethod.Get : HttpMethod.Post, relativeUri) { Content = body };
+            response = await http.SendAsync(request, cancellationToken);
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {

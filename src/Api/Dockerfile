@@ -10,6 +10,7 @@ COPY Api/Api.csproj Api/
 COPY modules/HomeAssistantBridge/HomeAssistantBridge.csproj modules/HomeAssistantBridge/
 COPY modules/HomeAssistantBridge.Abstractions/HomeAssistantBridge.Abstractions.csproj modules/HomeAssistantBridge.Abstractions/
 COPY modules/SensorCatalog/SensorCatalog.csproj modules/SensorCatalog/
+COPY modules/Actuators/Actuators.csproj modules/Actuators/
 COPY Persistence/Persistence.csproj Persistence/
 COPY libs/ConfigurationPlaceholders/ConfigurationPlaceholders.csproj libs/ConfigurationPlaceholders/
 COPY libs/LoggingAndTelemetry/LoggingAndTelemetry.csproj libs/LoggingAndTelemetry/

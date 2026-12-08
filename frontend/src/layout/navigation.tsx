@@ -1,5 +1,6 @@
 import DashboardIcon from '@mui/icons-material/DashboardOutlined'
 import DevicesIcon from '@mui/icons-material/DevicesOutlined'
+import PowerSettingsNewIcon from '@mui/icons-material/PowerSettingsNew'
 import type { ReactNode } from 'react'
 
 export interface NavigationItem {
@@ -12,4 +13,5 @@ export interface NavigationItem {
 export const navigation: NavigationItem[] = [
   { label: 'Dashboard', path: '/', icon: <DashboardIcon /> },
   { label: 'Devices', path: '/devices', icon: <DevicesIcon /> },
+  { label: 'Actuators', path: '/actuators', icon: <PowerSettingsNewIcon /> },
 ]

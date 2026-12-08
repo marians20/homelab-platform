@@ -14,7 +14,7 @@ export class ApiError extends Error {
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`${apiUrl}${path}`, { headers: { Accept: 'application/json' }, ...init })
+    response = await fetch(`${apiUrl}${path}`, { ...init, headers: { Accept: 'application/json', ...init?.headers } })
   } catch {
     throw new ApiError(0, `The Api at ${apiUrl} is unreachable.`)
   }
