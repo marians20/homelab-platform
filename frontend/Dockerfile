@@ -1,12 +1,12 @@
 # Build context is frontend/:
-#   docker build --build-arg VITE_API_URL=http://localhost:5080 frontend
+#   docker build frontend
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-# Baked into the bundle: the URL the *browser* uses to reach the Api.
-ARG VITE_API_URL=http://localhost:5080
+# Baked into the bundle: the URL the *browser* uses to reach the Api. Empty means the page's own origin (nginx proxies it).
+ARG VITE_API_URL=
 ENV VITE_API_URL=$VITE_API_URL
 RUN npm run build
 

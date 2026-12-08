@@ -22,7 +22,7 @@ VITE_API_URL=http://localhost:5114
 ```
 
 The Api only answers origins listed in `Cors:AllowedOrigins` (`src/Api/appsettings.json`): `http://localhost:5173`
-(dev server), and in Docker also `http://localhost:8080` (the frontend container).
+(the dev server).
 
 | Command | Does |
 |---|---|
@@ -31,8 +31,9 @@ The Api only answers origins listed in `Cors:AllowedOrigins` (`src/Api/appsettin
 | `npm run lint` | oxlint |
 | `npm run build` | Type-check and build to `dist/` |
 
-In Docker (`docker compose up -d --build frontend`) nginx serves the build at http://localhost:8080. `VITE_API_URL`
-is baked in at build time (a compose build arg), because it is the URL the *browser* uses.
+In Docker (`docker compose up -d --build frontend`) nginx serves the build at port 8080 and proxies `/api` and `/hubs` to
+the Api container. `VITE_API_URL` is empty there, so the browser calls the page's own origin: it works from any host
+name (`localhost` or the server's address on the network) without CORS.
 
 ## Layout
 

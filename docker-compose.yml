@@ -73,7 +73,7 @@ services:
       - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
     ports:
-      - "9090:9090"
+      - "9091:9090"   # 9090 is taken by Cockpit on the host
 
   grafana:
     image: grafana/grafana:latest
@@ -113,7 +113,6 @@ services:
       Observability__SeqUrl: http://seq
       Observability__OtlpEndpoint: http://otel-collector:4317
       OTEL_METRIC_EXPORT_INTERVAL: 5000   # ms; the default is 60000
-      Cors__AllowedOrigins__1: http://localhost:8080   # the frontend container; [0] is the Vite dev server
     ports:
       - "5080:8080"   # 5000 is taken by macOS AirPlay Receiver
 
@@ -146,7 +145,7 @@ services:
     build:
       context: ./frontend
       args:
-        VITE_API_URL: http://localhost:5080   # the Api as the browser sees it
+        VITE_API_URL: ""   # empty: same origin, nginx proxies /api and /hubs to the Api
     container_name: frontend
     restart: unless-stopped
     depends_on:

@@ -113,7 +113,7 @@ Warnings are errors, and StyleCop and the .NET analyzers run on every build.
 | Api / Swagger UI (IDE, `https`) | https://localhost:7292/swagger | | |
 | OpenAPI document | `<api>/openapi/v1.json` | | |
 | Grafana | http://localhost:3000 | `admin` / `admin` | Asks for a new password on first login. Dashboard: **Homelab services** |
-| Prometheus | http://localhost:9090 | | Scrapes the collector every 5 s |
+| Prometheus | http://localhost:9091 | | Scrapes the collector every 5 s |
 | Seq | http://localhost:5341 | | No authentication |
 | RabbitMQ management | http://localhost:15672 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` from `.env` | AMQP on `localhost:5672` |
 | Postgres | `localhost:5432` | `POSTGRES_USER` / `POSTGRES_PASSWORD` from `.env` | Database `POSTGRES_DB` |
@@ -134,7 +134,7 @@ an environment variable, using `__` for nesting (e.g. `Observability__SeqUrl`).
 | `ConnectionStrings:Postgres` | The database. Docker Compose builds it from `.env`; locally it is a user secret |
 | `SensorPolling` (Worker) | Poll interval, and whether to log every device at startup |
 | `SensorDiscovery` (Worker) | `IntervalMinutes` between two discovery runs (default 60) |
-| `Cors:AllowedOrigins` (Api) | Origins allowed to call the Api and its SignalR hub (the frontend). Compose adds the frontend container |
+| `Cors:AllowedOrigins` (Api) | Origins allowed to call the Api and its SignalR hub: the Vite dev server. The frontend container needs none, its nginx proxies the Api |
 | `RabbitMq` | Broker `Host`, `Port`, `UserName`, `Password` (Docker Compose sets them from `.env`) |
 | `Serilog` | Log levels (`MinimumLevel`, `Override`) |
 | `Observability` | `ServiceName`, `SeqUrl`, `SeqApiKey`, `OtlpEndpoint`, `PrometheusPort` |
@@ -184,4 +184,4 @@ are flagged `missing`, never deleted. `GET /api/v1/sensors` lists them with thei
 | `container name "/seq" is already in use` | A container with that name exists outside this compose project. Remove it (`docker rm seq`) or rename the service |
 | Swagger: `Failed to fetch /openapi/v1.json` | Open Swagger on the https URL, or make sure `UseHttpsRedirection` runs before Swagger in `Program.cs` |
 | Home Assistant calls return 401 | Token missing or wrong: check `.env` (Docker) or user secrets (IDE) |
-| No metrics in Grafana | Check http://localhost:9090/targets: the `otel-collector` target must be **UP** |
+| No metrics in Grafana | Check http://localhost:9091/targets: the `otel-collector` target must be **UP** |
