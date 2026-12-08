@@ -73,7 +73,7 @@ services:
       - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
     ports:
-      - "9090:9090"
+      - "9091:9090"   # 9090 is taken by Cockpit
 
   grafana:
     image: grafana/grafana:latest
@@ -146,7 +146,7 @@ services:
     build:
       context: ./frontend
       args:
-        VITE_API_URL: http://localhost:5080   # the Api as the browser sees it
+        VITE_API_URL: ""   # same origin: nginx forwards /api and /hubs to the Api
     container_name: frontend
     restart: unless-stopped
     depends_on:
