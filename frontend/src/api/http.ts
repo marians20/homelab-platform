@@ -10,7 +10,7 @@ export class ApiError extends Error {
   }
 }
 
-/** Calls the Api and parses its JSON answer. Throws ApiError on a non-2xx status. */
+/** Calls the Api and parses its JSON answer (undefined for 204). Throws ApiError on a non-2xx status. */
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
@@ -24,6 +24,9 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const message = problem?.detail ?? problem?.title ?? `${response.status} ${response.statusText}`
     throw new ApiError(response.status, message)
   }
+
+  // 204 No Content (e.g. a delete) has no body to parse.
+  if (response.status === 204) return undefined as T
 
   return (await response.json()) as T
 }

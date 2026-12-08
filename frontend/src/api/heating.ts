@@ -2,6 +2,14 @@ import { request } from './http'
 
 export type HeatingLevel = 'Frost' | 'Night' | 'Eco' | 'Comfort'
 
+/** The levels, warmest first. */
+export const heatingLevels: HeatingLevel[] = ['Comfort', 'Eco', 'Night', 'Frost']
+
+export type Weekday = 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday'
+
+/** The days of the week, Monday first. */
+export const weekdays: Weekday[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+
 /** What decided a zone's target, highest priority first. */
 export type TargetSource = 'Off' | 'Hold' | 'Boost' | 'Holiday' | 'Program' | 'Default'
 
@@ -54,8 +62,10 @@ export interface ZoneOverride {
   until: string
 }
 
+/** One entry of a weekly program: on these days, at this local time, the zone switches to a level. */
 export interface SwitchPoint {
-  days: string[]
+  days: Weekday[]
+  /** "06:30" or "06:30:00". */
   time: string
   level: HeatingLevel
   lead: boolean
@@ -70,6 +80,29 @@ export interface Zone {
   program: SwitchPoint[]
   /** The hold or boost that is running, if any. */
   override: ZoneOverride | null
+}
+
+/** What a zone is, as sent to create or change it. */
+export interface ZoneDefinition {
+  name: string
+  minimumTemperature: number
+  sensorIds: string[]
+  levelTemperatures: Partial<Record<HeatingLevel, number>>
+}
+
+/** A holiday or away period: replaces the weekly programs while it lasts. */
+export interface HolidayDefinition {
+  name: string
+  start: string
+  end: string
+  level: HeatingLevel
+  priority: number
+  /** The zone it applies to; null for every zone. */
+  zoneId: number | null
+}
+
+export interface Holiday extends HolidayDefinition {
+  id: number
 }
 
 /** A zone's target right now, worked out live. */
@@ -93,6 +126,8 @@ export const heatingStatusQueryKey = [...heatingQueryKey, 'status'] as const
 export const heatingSettingsQueryKey = [...heatingQueryKey, 'settings'] as const
 export const heatingZonesQueryKey = [...heatingQueryKey, 'zones'] as const
 export const heatingTargetsQueryKey = [...heatingQueryKey, 'targets'] as const
+export const heatingLevelsQueryKey = [...heatingQueryKey, 'levels'] as const
+export const heatingHolidaysQueryKey = [...heatingQueryKey, 'holidays'] as const
 
 export const getHeatingStatus = () => request<HeatingStatus>('/api/v1/heating/status')
 
@@ -102,7 +137,11 @@ export const getHeatingZones = () => request<Zone[]>('/api/v1/heating/zones')
 
 export const getHeatingTargets = () => request<ZoneTarget[]>('/api/v1/heating/targets')
 
-const send = <T>(method: 'PUT' | 'DELETE', path: string, body?: unknown) =>
+export const getHeatingLevels = () => request<Record<HeatingLevel, number>>('/api/v1/heating/levels')
+
+export const getHeatingHolidays = () => request<Holiday[]>('/api/v1/heating/holidays')
+
+const send = <T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) =>
   request<T>(path, {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
@@ -118,6 +157,25 @@ export const holdZone = (id: number, temperature: number, until: string) =>
 export const boostZone = (id: number, minutes: number) => send<Zone>('PUT', `/api/v1/heating/zones/${id}/boost`, { minutes })
 
 export const clearZoneOverride = (id: number) => send<Zone>('DELETE', `/api/v1/heating/zones/${id}/override`)
+
+export const setHeatingLevels = (levels: Partial<Record<HeatingLevel, number>>) =>
+  send<Record<HeatingLevel, number>>('PUT', '/api/v1/heating/levels', levels)
+
+export const createZone = (zone: ZoneDefinition) => send<Zone>('POST', '/api/v1/heating/zones', zone)
+
+export const updateZone = (id: number, zone: ZoneDefinition) => send<Zone>('PUT', `/api/v1/heating/zones/${id}`, zone)
+
+export const deleteZone = (id: number) => send<void>('DELETE', `/api/v1/heating/zones/${id}`)
+
+export const setZoneProgram = (id: number, program: SwitchPoint[]) =>
+  send<Zone>('PUT', `/api/v1/heating/zones/${id}/program`, program)
+
+export const createHoliday = (holiday: HolidayDefinition) => send<Holiday>('POST', '/api/v1/heating/holidays', holiday)
+
+export const updateHoliday = (id: number, holiday: HolidayDefinition) =>
+  send<Holiday>('PUT', `/api/v1/heating/holidays/${id}`, holiday)
+
+export const deleteHoliday = (id: number) => send<void>('DELETE', `/api/v1/heating/holidays/${id}`)
 
 export const targetSourceLabels: Record<TargetSource, string> = {
   Off: 'Heating off',

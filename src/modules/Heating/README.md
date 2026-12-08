@@ -81,6 +81,9 @@ keeps its state and the next run tries again.
 
 `GET /api/v1/heating/status` shows the last decision, its reason, and each zone as the controller saw it.
 
+In the frontend, the **Heating** page shows the boiler, the zones and hold / boost, and the **Schedule** page edits
+everything above: levels, zones, weekly programs, holidays and the controller's settings.
+
 ## API
 
 | Endpoint | Does |
