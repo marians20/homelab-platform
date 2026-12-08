@@ -6,7 +6,7 @@ import Typography from '@mui/material/Typography'
 import { useState } from 'react'
 import type { Zone } from '../../api/heating'
 import { SidePanel } from '../../components/SidePanel'
-import { celsius } from './format'
+import { celsius, toLocalInput } from './format'
 
 interface HoldPanelProps {
   /** The zone to hold; the panel is closed when null. */
@@ -20,12 +20,6 @@ interface HoldPanelProps {
   now: number
   onClose: () => void
   onHold: (zone: Zone, temperature: number, until: Date) => void
-}
-
-/** "2026-12-09T23:00" in local time, for a datetime-local input. */
-const toInputValue = (date: Date) => {
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-  return local.toISOString().slice(0, 16)
 }
 
 /** Holds a zone at a temperature until a time, in the side panel. */
@@ -55,7 +49,7 @@ export function HoldPanel({ zone, initialTemperature, initialUntil, busy, now, o
 
 function HoldForm({ zone, initialTemperature, initialUntil, busy, now, onClose, onHold }: Omit<HoldPanelProps, 'zone'> & { zone: Zone }) {
   const [temperature, setTemperature] = useState(Math.min(30, Math.max(5, Math.round(initialTemperature * 2) / 2)))
-  const [until, setUntil] = useState(toInputValue(initialUntil))
+  const [until, setUntil] = useState(toLocalInput(initialUntil))
   const end = new Date(until)
   const valid = until !== '' && !Number.isNaN(end.getTime()) && end.getTime() > now
 

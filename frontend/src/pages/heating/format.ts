@@ -10,3 +10,9 @@ export function clock(iso: string, now: number = Date.now()): string {
     ? time
     : `${date.toLocaleDateString(undefined, { weekday: 'short' })} ${time}`
 }
+
+/** A date as a datetime-local input wants it, in local time: "2026-12-09T23:00". */
+export function toLocalInput(date: Date): string {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+  return local.toISOString().slice(0, 16)
+}
