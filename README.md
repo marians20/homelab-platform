@@ -8,7 +8,7 @@ an HTTP API, with a background worker that polls them. Logs, metrics and traces 
 | Part | Path | What it does |
 |---|---|---|
 | **Frontend** | `frontend` | React + Material UI dashboard of the sensors, updated live over SignalR. See its [README](frontend/README.md) |
-| **Api** | `src/Api` | REST API (`GET /api/v1/devices`, `GET /api/v1/sensors`, `GET /api/v1/sensors/{id}/history`, `POST /api/v1/sensors/discover`, `GET`/`PUT /api/v1/actuators…`, `/api/v1/heating/…`, …) with Swagger UI |
+| **Api** | `src/Api` | REST API (`GET /api/v1/devices`, `GET /api/v1/sensors`, `GET /api/v1/sensors/{id}/history`, `POST /api/v1/sensors/discover`, `GET`/`PUT /api/v1/actuators…`, `/api/v1/heating/…`, `/api/v1/settings/export`/`import`, …) with Swagger UI |
 | **Worker** | `src/Worker` | Background service: checks Home Assistant health, discovers temperature sensors, polls the enabled ones and publishes their readings to RabbitMQ |
 | **Persistence** | `src/Persistence` | EF Core on PostgreSQL: the `DbContext`, entity configurations and migrations, applied at startup |
 | **HomeAssistantBridge** | `src/modules/HomeAssistantBridge` | Home Assistant adapter (REST + WebSocket). See its [README](src/modules/HomeAssistantBridge/README.md) |
@@ -184,7 +184,9 @@ are flagged `missing`, never deleted. `GET /api/v1/sensors` lists them with thei
 Zones, levels, weekly programs, holidays and manual holds/boosts live in Postgres and are set through
 `/api/v1/heating/…`. The Worker's controller switches the boiler from them every minute; what it decided and why is
 at `GET /api/v1/heating/status`. Heating starts **off**: the controller then leaves the relay alone unless a zone
-falls below the frost floor (5 °C). Turn it on with `PUT /api/v1/heating/settings`. See the
+falls below the frost floor (5 °C). Turn it on with `PUT /api/v1/heating/settings`. The whole configuration can be
+exported to a JSON file and imported on another machine from the Settings panel (`/api/v1/settings/export`,
+`/api/v1/settings/import`); the import keeps the target's heating on or off as it was. See the
 [Heating README](src/modules/Heating/README.md).
 
 ## Troubleshooting

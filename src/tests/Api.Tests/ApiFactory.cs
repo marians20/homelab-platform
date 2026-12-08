@@ -32,6 +32,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public FakeHeatingHolidays HeatingHolidays { get; } = new();
 
+    public FakeSettingsTransfer SettingsTransfer { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // appsettings.json ships with an empty token, which fails options validation at startup.
@@ -58,6 +60,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<IHeatingZones>(HeatingZones);
             services.RemoveAll<IHeatingHolidays>();
             services.AddSingleton<IHeatingHolidays>(HeatingHolidays);
+            services.RemoveAll<ISettingsTransfer>();
+            services.AddSingleton<ISettingsTransfer>(SettingsTransfer);
             services.RemoveAll<ISensorCatalog>();
             services.AddSingleton<ISensorCatalog>(SensorCatalog);
             var migrator = services.Single(d => d.ServiceType == typeof(IHostedService)

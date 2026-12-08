@@ -2,12 +2,14 @@ import DarkModeIcon from '@mui/icons-material/DarkModeOutlined'
 import LightModeIcon from '@mui/icons-material/LightModeOutlined'
 import SettingsBrightnessIcon from '@mui/icons-material/SettingsBrightnessOutlined'
 import Button from '@mui/material/Button'
+import Divider from '@mui/material/Divider'
 import FormLabel from '@mui/material/FormLabel'
 import { useColorScheme } from '@mui/material/styles'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { SidePanel } from '../components/SidePanel'
+import { ConfigurationTransfer } from './ConfigurationTransfer'
 
 type Mode = 'light' | 'dark' | 'system'
 
@@ -16,7 +18,7 @@ interface SettingsPanelProps {
   onClose: () => void
 }
 
-/** User settings. The choices are saved in the browser and apply at once. */
+/** User settings: the theme, saved in this browser, and the configuration's export and import. */
 export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
   const { mode, setMode } = useColorScheme()
 
@@ -25,7 +27,6 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
       open={open}
       onClose={onClose}
       title="Settings"
-      subtitle="Saved in this browser"
       actions={<Button onClick={onClose}>Close</Button>}
     >
       <FormLabel id="theme-label">Theme</FormLabel>
@@ -52,8 +53,10 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
         </ToggleButton>
       </ToggleButtonGroup>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-        Auto follows the light or dark setting of your device.
+        Auto follows the light or dark setting of your device. Saved in this browser.
       </Typography>
+      <Divider sx={{ my: 3 }} />
+      <ConfigurationTransfer />
     </SidePanel>
   )
 }
