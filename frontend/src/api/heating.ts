@@ -1,3 +1,4 @@
+import { queryOptions } from '@tanstack/react-query'
 import { request } from './http'
 
 export type HeatingLevel = 'Frost' | 'Night' | 'Eco' | 'Comfort'
@@ -130,6 +131,17 @@ export const heatingLevelsQueryKey = [...heatingQueryKey, 'levels'] as const
 export const heatingHolidaysQueryKey = [...heatingQueryKey, 'holidays'] as const
 
 export const getHeatingStatus = () => request<HeatingStatus>('/api/v1/heating/status')
+
+/**
+ * The status query, shared by the top bar's indicator and the Heating page. The controller runs every minute, so it
+ * is polled every 30 s, in the background: the top bar's activity line ignores it.
+ */
+export const heatingStatusQuery = queryOptions({
+  queryKey: heatingStatusQueryKey,
+  queryFn: getHeatingStatus,
+  refetchInterval: 30_000,
+  meta: { background: true },
+})
 
 export const getHeatingSettings = () => request<HeatingSettings>('/api/v1/heating/settings')
 

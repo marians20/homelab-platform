@@ -21,6 +21,7 @@ import { useIsFetching, useIsMutating } from '@tanstack/react-query'
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { SettingsPanel } from '../settings/SettingsPanel'
+import { HeatingIndicator } from './HeatingIndicator'
 import { navigation } from './navigation'
 import { usePinnedNavigation } from './usePinnedNavigation'
 
@@ -43,7 +44,8 @@ export function AppLayout() {
   const [pinned, setPinned] = usePinnedNavigation()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const busy = useIsFetching() + useIsMutating() > 0
+  // Background polls (meta.background) do not light the activity line, or it would flash every 30 s.
+  const busy = useIsFetching({ predicate: q => q.meta?.background !== true }) + useIsMutating() > 0
 
   const navWidth = pinned ? drawerWidth : miniWidth
   const slide = (properties: string[]) =>
@@ -105,6 +107,7 @@ export function AppLayout() {
           <Typography variant="h6" noWrap sx={{ flexGrow: 1 }}>
             Homelab Platform
           </Typography>
+          <HeatingIndicator />
           <Tooltip title="Settings">
             <IconButton aria-label="Settings" onClick={() => setSettingsOpen(true)}>
               <SettingsIcon />

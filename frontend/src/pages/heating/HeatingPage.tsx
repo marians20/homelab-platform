@@ -11,12 +11,11 @@ import {
   boostZone,
   clearZoneOverride,
   getHeatingSettings,
-  getHeatingStatus,
   getHeatingTargets,
   getHeatingZones,
   heatingQueryKey,
   heatingSettingsQueryKey,
-  heatingStatusQueryKey,
+  heatingStatusQuery,
   heatingTargetsQueryKey,
   heatingZonesQueryKey,
   holdZone,
@@ -40,7 +39,7 @@ const refetchInterval = 30_000
 export function HeatingPage() {
   const queryClient = useQueryClient()
   const now = useNow(30_000)
-  const status = useQuery({ queryKey: heatingStatusQueryKey, queryFn: getHeatingStatus, refetchInterval })
+  const status = useQuery(heatingStatusQuery)
   const settings = useQuery({ queryKey: heatingSettingsQueryKey, queryFn: getHeatingSettings })
   const zones = useQuery({ queryKey: heatingZonesQueryKey, queryFn: getHeatingZones, refetchInterval })
   const targets = useQuery({ queryKey: heatingTargetsQueryKey, queryFn: getHeatingTargets, refetchInterval })
