@@ -1,4 +1,5 @@
 using Actuators;
+using Heating;
 using HomeAssistantBridge.Abstractions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -25,6 +26,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public FakeActuatorCatalog Actuators { get; } = new();
 
+    public FakeHeatingSetup HeatingSetup { get; } = new();
+
+    public FakeHeatingZones HeatingZones { get; } = new();
+
+    public FakeHeatingHolidays HeatingHolidays { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // appsettings.json ships with an empty token, which fails options validation at startup.
@@ -45,6 +52,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<ISensorReader>(SensorReader);
             services.RemoveAll<IActuatorCatalog>();
             services.AddSingleton<IActuatorCatalog>(Actuators);
+            services.RemoveAll<IHeatingSetup>();
+            services.AddSingleton<IHeatingSetup>(HeatingSetup);
+            services.RemoveAll<IHeatingZones>();
+            services.AddSingleton<IHeatingZones>(HeatingZones);
+            services.RemoveAll<IHeatingHolidays>();
+            services.AddSingleton<IHeatingHolidays>(HeatingHolidays);
             services.RemoveAll<ISensorCatalog>();
             services.AddSingleton<ISensorCatalog>(SensorCatalog);
             var migrator = services.Single(d => d.ServiceType == typeof(IHostedService)

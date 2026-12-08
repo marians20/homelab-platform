@@ -10,6 +10,18 @@ public sealed class HomelabDbContext(DbContextOptions<HomelabDbContext> options)
 
     public DbSet<Actuator> Actuators => Set<Actuator>();
 
+    public DbSet<HeatingLevelTemperature> HeatingLevels => Set<HeatingLevelTemperature>();
+
+    public DbSet<HeatingZone> HeatingZones => Set<HeatingZone>();
+
+    public DbSet<HeatingSwitchPoint> HeatingSwitchPoints => Set<HeatingSwitchPoint>();
+
+    public DbSet<HeatingHoliday> HeatingHolidays => Set<HeatingHoliday>();
+
+    public DbSet<HeatingOverride> HeatingOverrides => Set<HeatingOverride>();
+
+    public DbSet<HeatingSettings> HeatingSettings => Set<HeatingSettings>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(HomelabDbContext).Assembly);
 }

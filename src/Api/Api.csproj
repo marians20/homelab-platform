@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\modules\HomeAssistantBridge\HomeAssistantBridge.csproj" />
     <ProjectReference Include="..\modules\Actuators\Actuators.csproj" />
+    <ProjectReference Include="..\modules\Heating\Heating.csproj" />
     <ProjectReference Include="..\modules\SensorCatalog\SensorCatalog.csproj" />
     <ProjectReference Include="..\libs\ConfigurationPlaceholders\ConfigurationPlaceholders.csproj" />
     <ProjectReference Include="..\libs\LoggingAndTelemetry\LoggingAndTelemetry.csproj" />
