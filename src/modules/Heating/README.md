@@ -104,12 +104,37 @@ Temperatures are 5–30 °C. A change that makes no sense, such as a duplicate z
 switching points on the same day and time, or a holiday that ends before it starts, answers 400 with the reason. An
 unknown zone or holiday answers 404.
 
+## Export and import
+
+`ISettingsTransfer` copies the configuration from one database to another, e.g. from a laptop to the mini PC. The
+Settings panel in the frontend has Export and Import buttons for it.
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/v1/settings/export` | The whole configuration as JSON (`version` 1) |
+| `POST /api/v1/settings/import` | Replaces the configuration with an exported one; answers what changed and any warnings |
+
+The file holds the controller settings, levels, zones (sensors, minimum, own levels, program), every holiday (a
+zone's holiday names its zone), each sensor's enabled flag and each actuator's kind. Sensors and actuators are
+referred to by logical id, so the links carry over between machines that read the same Home Assistant.
+
+Import is all or nothing, in one transaction:
+
+- Zones and holidays are **replaced**: ones not in the file are deleted, and running holds and boosts end with them.
+- The heating's **on/off switch is never imported**: it stays as it is on the target, so an import cannot start
+  the boiler on its own.
+- Sensors and actuators the target does not have are skipped, with a warning, and so is a zone's link to them. A
+  boiler actuator the target does not have falls back to the actuator of kind Boiler. Sensors and actuators the
+  file does not mention are left alone.
+- A file that makes no sense (another version, an unknown time zone, two zones with one name, a holiday for a zone
+  not in the file, a temperature out of range) answers 400 and changes nothing.
+
 ## Registration
 
 Needs `AddPersistence`; the controller also needs `AddHomeAssistantBridge`.
 
 ```csharp
-builder.Services.AddHeating();              // Api: settings, zones, programs, holidays, targets, status
+builder.Services.AddHeating();              // Api: settings, zones, programs, holidays, targets, status, export/import
 builder.Services.AddHeatingController();    // Worker: the above + the controller every interval
 ```
 

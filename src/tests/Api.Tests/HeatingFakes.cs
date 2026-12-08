@@ -119,3 +119,24 @@ public sealed class FakeHeatingHolidays : IHeatingHolidays
     public Task DeleteAsync(int id, CancellationToken cancellationToken = default) =>
         throw new HeatingNotFoundException("holiday", id);
 }
+
+public sealed class FakeSettingsTransfer : ISettingsTransfer
+{
+    public SettingsFile? Exported { get; set; }
+
+    public List<SettingsFile> Imported { get; } = [];
+
+    public Task<SettingsFile> ExportAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(Exported ?? throw new InvalidOperationException("Set Exported first."));
+
+    public Task<SettingsImportResult> ImportAsync(SettingsFile file, CancellationToken cancellationToken = default)
+    {
+        if (file.Version != SettingsFile.CurrentVersion)
+        {
+            throw new HeatingValidationException($"This is a version {file.Version} file; only version {SettingsFile.CurrentVersion} can be imported.");
+        }
+
+        Imported.Add(file);
+        return Task.FromResult(new SettingsImportResult(file.Zones.Count, file.Holidays.Count, file.Sensors.Count, file.Actuators.Count, ["The sensor 'attic' is not here: it was skipped."]));
+    }
+}

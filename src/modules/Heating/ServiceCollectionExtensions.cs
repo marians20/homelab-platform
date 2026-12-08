@@ -6,7 +6,8 @@ namespace Heating;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers <see cref="IHeatingSetup"/>, <see cref="IHeatingZones"/> and <see cref="IHeatingHolidays"/>.
+    /// Registers <see cref="IHeatingSetup"/>, <see cref="IHeatingZones"/>, <see cref="IHeatingHolidays"/> and
+    /// <see cref="ISettingsTransfer"/>.
     /// Needs <c>AddPersistence</c>.
     /// </summary>
     /// <param name="services">The service collection.</param>
@@ -17,6 +18,7 @@ public static class ServiceCollectionExtensions
         services.TryAddTransient<IHeatingSetup, HeatingSetup>();
         services.TryAddTransient<IHeatingZones, HeatingZones>();
         services.TryAddTransient<IHeatingHolidays, HeatingHolidays>();
+        services.TryAddTransient<ISettingsTransfer, SettingsTransfer>();
         return services;
     }
 

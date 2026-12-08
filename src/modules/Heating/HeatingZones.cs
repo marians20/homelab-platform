@@ -82,13 +82,7 @@ internal sealed class HeatingZones(
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var row = await FindAsync(db, id, cancellationToken);
         row.SwitchPoints.Clear();
-        row.SwitchPoints.AddRange(program.Select(p => new HeatingSwitchPoint
-        {
-            Days = p.Days.Aggregate(WeekDays.None, (days, day) => days | TargetResolver.ToWeekDays(day)),
-            Time = p.Time,
-            Level = p.Level,
-            Lead = p.Lead,
-        }));
+        row.SwitchPoints.AddRange(program.Select(ToRow));
         await db.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation("Heating zone {ZoneId} '{Zone}' has a new program of {Points} points", row.Id, row.Name, program.Count);
@@ -126,7 +120,8 @@ internal sealed class HeatingZones(
         return ToInfo(row, time.GetUtcNow());
     }
 
-    private static void CheckProgram(IReadOnlyList<SwitchPointInfo> program)
+    /// <summary>Refuses a program with a point on no day, or two points at the same day and time.</summary>
+    internal static void CheckProgram(IReadOnlyList<SwitchPointInfo> program)
     {
         if (program.Any(p => p.Days.Count == 0))
         {
@@ -143,6 +138,23 @@ internal sealed class HeatingZones(
         }
     }
 
+    /// <summary>A zone's switching points as a program, ordered by time.</summary>
+    internal static List<SwitchPointInfo> ToProgram(IEnumerable<HeatingSwitchPoint> points) =>
+        points
+            .OrderBy(p => p.Time)
+            .Select(p => new SwitchPointInfo(Week.Where(d => p.Days.HasFlag(TargetResolver.ToWeekDays(d))).ToList(), p.Time, p.Level, p.Lead))
+            .ToList();
+
+    /// <summary>A program's point as a row.</summary>
+    internal static HeatingSwitchPoint ToRow(SwitchPointInfo p) =>
+        new()
+        {
+            Days = p.Days.Aggregate(WeekDays.None, (days, day) => days | TargetResolver.ToWeekDays(day)),
+            Time = p.Time,
+            Level = p.Level,
+            Lead = p.Lead,
+        };
+
     private static ZoneInfo ToInfo(HeatingZone z, DateTimeOffset now) =>
         new(
             z.Id,
@@ -150,10 +162,7 @@ internal sealed class HeatingZones(
             z.MinimumTemperature,
             z.Sensors.Select(s => s.LogicalId).Order(StringComparer.Ordinal).ToList(),
             z.LevelTemperatures.ToDictionary(l => l.Level, l => l.Temperature),
-            z.SwitchPoints
-                .OrderBy(p => p.Time)
-                .Select(p => new SwitchPointInfo(Week.Where(d => p.Days.HasFlag(TargetResolver.ToWeekDays(d))).ToList(), p.Time, p.Level, p.Lead))
-                .ToList(),
+            ToProgram(z.SwitchPoints),
             z.Override is { } o && o.Until > now ? new OverrideInfo(o.Kind, o.Temperature, o.Until) : null);
 
     private static async Task<HeatingZone> FindAsync(HomelabDbContext db, int id, CancellationToken cancellationToken) =>
