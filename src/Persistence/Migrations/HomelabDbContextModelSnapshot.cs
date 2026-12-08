@@ -16,7 +16,7 @@ partial class HomelabDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207230309_InitialCreate";
+    public override string LastMigrationId => "20261208050055_AddActuators";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,69 @@ partial class HomelabDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("Persistence.Entities.Actuator", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("Area")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("area");
+
+                b.Property<string>("EntityId")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("entity_id");
+
+                b.Property<DateTimeOffset>("FirstSeenAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("first_seen_at");
+
+                b.Property<string>("Kind")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("kind");
+
+                b.Property<DateTimeOffset>("LastSeenAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_seen_at");
+
+                b.Property<string>("LogicalId")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("logical_id");
+
+                b.Property<bool>("Missing")
+                    .HasColumnType("boolean")
+                    .HasColumnName("missing");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("name");
+
+                b.HasKey("Id")
+                    .HasName("pk_actuators");
+
+                b.HasIndex("EntityId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_actuators_entity_id");
+
+                b.HasIndex("LogicalId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_actuators_logical_id");
+
+                b.ToTable("actuators");
+            });
 
         modelBuilder.Entity("Persistence.Entities.TemperatureSensor", b =>
             {

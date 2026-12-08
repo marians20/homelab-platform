@@ -8,17 +8,18 @@ an HTTP API, with a background worker that polls them. Logs, metrics and traces 
 | Part | Path | What it does |
 |---|---|---|
 | **Frontend** | `frontend` | React + Material UI dashboard of the sensors, updated live over SignalR. See its [README](frontend/README.md) |
-| **Api** | `src/Api` | REST API (`GET /api/v1/devices`, `GET /api/v1/sensors`, `GET /api/v1/sensors/{id}/history`, `POST /api/v1/sensors/discover`, …) with Swagger UI |
+| **Api** | `src/Api` | REST API (`GET /api/v1/devices`, `GET /api/v1/sensors`, `GET /api/v1/sensors/{id}/history`, `POST /api/v1/sensors/discover`, `GET`/`PUT /api/v1/actuators…`, …) with Swagger UI |
 | **Worker** | `src/Worker` | Background service: checks Home Assistant health, discovers temperature sensors, polls the enabled ones and publishes their readings to RabbitMQ |
 | **Persistence** | `src/Persistence` | EF Core on PostgreSQL: the `DbContext`, entity configurations and migrations, applied at startup |
 | **HomeAssistantBridge** | `src/modules/HomeAssistantBridge` | Home Assistant adapter (REST + WebSocket). See its [README](src/modules/HomeAssistantBridge/README.md) |
+| **Actuators** | `src/modules/Actuators` | Execution elements: Home Assistant switches in the database, which the platform turns on and off; the boiler relay is kind `Boiler`. See its [README](src/modules/Actuators/README.md) |
 | **SensorCatalog** | `src/modules/SensorCatalog` | Temperature sensors discovered in Home Assistant, kept in the database. See its [README](src/modules/SensorCatalog/README.md) |
 | **ConfigurationPlaceholders** | `src/libs/ConfigurationPlaceholders` | `${ENV_VAR}` placeholders in appsettings. See its [README](src/libs/ConfigurationPlaceholders/README.md) |
 | **LoggingAndTelemetry** | `src/libs/LoggingAndTelemetry` | Serilog (console + Seq), metrics and tracing (OTLP, Prometheus). See its [README](src/libs/LoggingAndTelemetry/README.md) |
 | **Messaging.Sensors** | `src/libs/Messaging.Sensors` | Sensor messages (readings, status changes) the Worker publishes and the Api consumes. See its [README](src/libs/Messaging.Sensors/README.md) |
 | **RabbitMqAdapter** | `src/libs/RabbitMqAdapter` | Publish and consume JSON messages through RabbitMQ. See its [README](src/libs/RabbitMqAdapter/README.md) |
 | **RabbitMqAdapter.Reliability** | `src/libs/RabbitMqAdapter.Reliability` | Retries and circuit breakers for RabbitMqAdapter consumers and the publisher. See its [README](src/libs/RabbitMqAdapter.Reliability/README.md) |
-| **Tests** | `src/tests` | xUnit tests. The `RabbitMqAdapter*.Tests` and `SensorCatalog.Tests` projects start containers, so they need Docker |
+| **Tests** | `src/tests` | xUnit tests. The `RabbitMqAdapter*.Tests`, `SensorCatalog.Tests` and `Actuators.Tests` projects start containers, so they need Docker |
 | **Infrastructure** | `docker-compose.yml`, `docker/` | Postgres, RabbitMQ, Seq, OpenTelemetry Collector, Prometheus, Tempo, Grafana |
 
 ```
@@ -133,6 +134,7 @@ an environment variable, using `__` for nesting (e.g. `Observability__SeqUrl`).
 | `HomeAssistant` | Base URL, token (`${HOME_ASSISTANT_API_KEY}`), timeouts, retries, optional logical sensor → entity id map |
 | `ConnectionStrings:Postgres` | The database. Docker Compose builds it from `.env`; locally it is a user secret |
 | `SensorPolling` (Worker) | Poll interval, and whether to log every device at startup |
+| `ActuatorDiscovery` (Worker) | `IntervalMinutes` between two switch discovery runs (default 60) |
 | `SensorDiscovery` (Worker) | `IntervalMinutes` between two discovery runs (default 60) |
 | `Cors:AllowedOrigins` (Api) | Origins allowed to call the Api and its SignalR hub: the Vite dev server. The frontend container needs none, its nginx proxies the Api |
 | `RabbitMq` | Broker `Host`, `Port`, `UserName`, `Password` (Docker Compose sets them from `.env`) |

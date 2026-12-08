@@ -1,3 +1,4 @@
+using Actuators;
 using ConfigurationPlaceholders;
 using HomeAssistantBridge;
 using LoggingAndTelemetry;
@@ -18,6 +19,7 @@ builder.AddTracing();
 builder.Services.AddHomeAssistantBridge();
 builder.Services.AddPersistence(builder.Configuration);
 builder.Services.AddSensorDiscovery();
+builder.Services.AddActuatorDiscovery();
 builder.Services.AddRabbitMq();
 builder.Services.AddRabbitMqPublisherReliability();
 

@@ -214,6 +214,20 @@ catch (SensorReadException ex)
 Cancelling the `CancellationToken` throws the usual `OperationCanceledException`, not
 `SensorReadException`. Passing `from >= to` to `GetHistoryAsync` throws `ArgumentException`.
 
+## Switching (`ISwitchController`)
+
+`ISwitchController` reads and sets `switch.*` entities (relays, plugs):
+
+```csharp
+var states = await switches.GetStatesAsync(["switch.centrala"], ct);   // one GET /api/states
+var now = await switches.SetAsync("switch.centrala", on: true, ct);    // POST /api/services/switch/turn_on
+```
+
+`SetAsync` checks the entity exists first (Home Assistant accepts a service call for an unknown entity and does
+nothing), then returns the state Home Assistant reports right after the call; a slow device may still report its
+old state. An entity that is not `switch.*` throws `ArgumentException`. Failures are `SensorReadException`, as for
+reads. The Actuators module uses it.
+
 ## Listing devices (`IDeviceCatalog`)
 
 Home Assistant's REST API only knows entities. Devices (a thermostat exposing temperature, humidity

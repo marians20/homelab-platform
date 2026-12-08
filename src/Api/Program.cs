@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using Actuators;
 using Api.ErrorHandling;
 using Api.Hubs;
 using Api.Messaging;
@@ -20,7 +22,8 @@ builder.AddTracing();
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(json => json.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddProblemDetails();
 builder.Services.AddSignalR();
 
@@ -32,9 +35,11 @@ builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy
     .AllowAnyMethod()
     .AllowCredentials()));
 builder.Services.AddExceptionHandler<SensorReadExceptionHandler>();
+builder.Services.AddExceptionHandler<ActuatorNotFoundExceptionHandler>();
 builder.Services.AddHomeAssistantBridge();
 builder.Services.AddPersistence(builder.Configuration);
 builder.Services.AddSensorCatalog();
+builder.Services.AddActuators();
 
 builder.Services.AddRabbitMq();
 builder.Services.AddReliableRabbitMqConsumer<SensorReadingMessage, SensorReadingBroadcaster>(SensorTopics.Readings("api.sensor-readings"));

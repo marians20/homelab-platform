@@ -46,6 +46,7 @@ name (`localhost` or the server's address on the network) without CORS.
 | `src/settings/SettingsPanel.tsx` | Settings in a `SidePanel`: theme light / dark / auto, saved in the browser |
 | `src/pages/dashboard/` | The landing page: sensors grouped by area, each with a chart of its last 24 hours, live indicator, discovery |
 | `src/pages/devices/` | Every Home Assistant device, grouped by area, with search and a "Show system" toggle; a click opens its entities in a `SidePanel`. `deviceKinds.tsx` picks each device's icon and label: ordered rules, first match wins |
+| `src/pages/actuators/` | The execution elements: every Home Assistant switch with its state, an on/off switch and its kind; boilers in a "Heating" section on top. Refreshed every 30 s |
 | `src/utils/groupByArea.ts` | Groups items by area, "No area" last (dashboard and devices) |
 | `src/api/` | Api calls (`http.ts`, `sensors.ts`) and the live readings hook (`useLiveSensorReadings.ts`) |
 

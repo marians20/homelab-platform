@@ -1,3 +1,4 @@
+using Actuators;
 using HomeAssistantBridge.Abstractions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -5,6 +6,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Persistence.Entities;
 using SensorCatalog;
 
 namespace Api.Tests;
@@ -20,6 +22,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public FakeSensorCatalog SensorCatalog { get; } = new();
 
     public FakeSensorReader SensorReader { get; } = new();
+
+    public FakeActuatorCatalog Actuators { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -39,6 +43,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<IDeviceCatalog>(DeviceCatalog);
             services.RemoveAll<ISensorReader>();
             services.AddSingleton<ISensorReader>(SensorReader);
+            services.RemoveAll<IActuatorCatalog>();
+            services.AddSingleton<IActuatorCatalog>(Actuators);
             services.RemoveAll<ISensorCatalog>();
             services.AddSingleton<ISensorCatalog>(SensorCatalog);
             var migrator = services.Single(d => d.ServiceType == typeof(IHostedService)
@@ -92,5 +98,42 @@ public sealed class FakeSensorReader : ISensorReader
     {
         HistoryRequests.Add((id, from, to));
         return Task.FromResult(History(id, from, to));
+    }
+}
+
+public sealed class FakeActuatorCatalog : IActuatorCatalog
+{
+    public static readonly DateTimeOffset Seen = new(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
+
+    public List<ActuatorInfo> Items { get; } = [];
+
+    public List<(string Id, bool On)> Switched { get; } = [];
+
+    public Task<ActuatorDiscoveryResult> DiscoverAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(new ActuatorDiscoveryResult(Items.Count, 0, 0, Items.Count));
+
+    public Task<IReadOnlyList<ActuatorInfo>> ListAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ActuatorInfo>>(Items);
+
+    public Task<ActuatorInfo> SetKindAsync(string id, ActuatorKind? kind, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Replace(id, a => a with { Kind = kind }));
+
+    public Task<ActuatorInfo> SwitchAsync(string id, bool on, CancellationToken cancellationToken = default)
+    {
+        var actuator = Replace(id, a => a with { State = on ? SwitchState.On : SwitchState.Off });
+        Switched.Add((id, on));
+        return Task.FromResult(actuator);
+    }
+
+    private ActuatorInfo Replace(string id, Func<ActuatorInfo, ActuatorInfo> change)
+    {
+        var index = Items.FindIndex(a => a.Id == id);
+        if (index < 0)
+        {
+            throw new ActuatorNotFoundException(id);
+        }
+
+        Items[index] = change(Items[index]);
+        return Items[index];
     }
 }
