@@ -11,13 +11,12 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import { discoverSensors, getSensors, sensorsQueryKey, type DiscoveryResult, type Sensor } from '../../api/sensors'
+import { discoverSensors, getSensors, sensorsQueryKey, type DiscoveryResult } from '../../api/sensors'
 import { useLiveSensorReadings } from '../../api/useLiveSensorReadings'
 import { Loader } from '../../components/Loader'
+import { groupByArea } from '../../utils/groupByArea'
 import { LiveIndicator } from './LiveIndicator'
 import { SensorCard } from './SensorCard'
-
-const noArea = 'No area'
 
 /** The landing page: every catalog sensor and its current value, grouped by area and updated live. */
 export function DashboardPage() {
@@ -113,15 +112,6 @@ export function DashboardPage() {
       </Snackbar>
     </>
   )
-}
-
-function groupByArea(sensors: Sensor[]): [string, Sensor[]][] {
-  const groups = new Map<string, Sensor[]>()
-  for (const sensor of sensors) {
-    const area = sensor.area ?? noArea
-    groups.set(area, [...(groups.get(area) ?? []), sensor])
-  }
-  return [...groups].sort(([a], [b]) => (a === noArea ? 1 : b === noArea ? -1 : a.localeCompare(b)))
 }
 
 function describe({ added, updated, missing, total }: DiscoveryResult): string {

@@ -1,6 +1,6 @@
 # Homelab frontend
 
-React app for the Homelab Platform Api: a dashboard of the temperature sensors and their values, updated live.
+React app for the Homelab Platform Api: a dashboard of the temperature sensors and their values, updated live, and a page of all the Home Assistant devices.
 
 Vite + TypeScript, Material UI (with MUI X Charts for the sparklines), React Router, TanStack Query, and SignalR for the live readings.
 
@@ -44,6 +44,8 @@ is baked in at build time (a compose build arg), because it is the URL the *brow
 | `src/components/Loader.tsx` | Centered spinner for loading content |
 | `src/settings/SettingsPanel.tsx` | Settings in a `SidePanel`: theme light / dark / auto, saved in the browser |
 | `src/pages/dashboard/` | The landing page: sensors grouped by area, each with a chart of its last 24 hours, live indicator, discovery |
+| `src/pages/devices/` | Every Home Assistant device, grouped by area, with search and a "Show system" toggle; a click opens its entities in a `SidePanel`. `deviceKinds.tsx` picks each device's icon and label: ordered rules, first match wins |
+| `src/utils/groupByArea.ts` | Groups items by area, "No area" last (dashboard and devices) |
 | `src/api/` | Api calls (`http.ts`, `sensors.ts`) and the live readings hook (`useLiveSensorReadings.ts`) |
 
 ## How live values work
