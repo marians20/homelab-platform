@@ -4,6 +4,7 @@ using Api.ErrorHandling;
 using Api.Hubs;
 using Api.Messaging;
 using ConfigurationPlaceholders;
+using Heating;
 using HomeAssistantBridge;
 using LoggingAndTelemetry;
 using Messaging.Sensors;
@@ -36,10 +37,12 @@ builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy
     .AllowCredentials()));
 builder.Services.AddExceptionHandler<SensorReadExceptionHandler>();
 builder.Services.AddExceptionHandler<ActuatorNotFoundExceptionHandler>();
+builder.Services.AddExceptionHandler<HeatingExceptionHandler>();
 builder.Services.AddHomeAssistantBridge();
 builder.Services.AddPersistence(builder.Configuration);
 builder.Services.AddSensorCatalog();
 builder.Services.AddActuators();
+builder.Services.AddHeating();
 
 builder.Services.AddRabbitMq();
 builder.Services.AddReliableRabbitMqConsumer<SensorReadingMessage, SensorReadingBroadcaster>(SensorTopics.Readings("api.sensor-readings"));

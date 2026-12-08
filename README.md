@@ -8,18 +8,19 @@ an HTTP API, with a background worker that polls them. Logs, metrics and traces 
 | Part | Path | What it does |
 |---|---|---|
 | **Frontend** | `frontend` | React + Material UI dashboard of the sensors, updated live over SignalR. See its [README](frontend/README.md) |
-| **Api** | `src/Api` | REST API (`GET /api/v1/devices`, `GET /api/v1/sensors`, `GET /api/v1/sensors/{id}/history`, `POST /api/v1/sensors/discover`, `GET`/`PUT /api/v1/actuators…`, …) with Swagger UI |
+| **Api** | `src/Api` | REST API (`GET /api/v1/devices`, `GET /api/v1/sensors`, `GET /api/v1/sensors/{id}/history`, `POST /api/v1/sensors/discover`, `GET`/`PUT /api/v1/actuators…`, `/api/v1/heating/…`, …) with Swagger UI |
 | **Worker** | `src/Worker` | Background service: checks Home Assistant health, discovers temperature sensors, polls the enabled ones and publishes their readings to RabbitMQ |
 | **Persistence** | `src/Persistence` | EF Core on PostgreSQL: the `DbContext`, entity configurations and migrations, applied at startup |
 | **HomeAssistantBridge** | `src/modules/HomeAssistantBridge` | Home Assistant adapter (REST + WebSocket). See its [README](src/modules/HomeAssistantBridge/README.md) |
 | **Actuators** | `src/modules/Actuators` | Execution elements: Home Assistant switches in the database, which the platform turns on and off; the boiler relay is kind `Boiler`. See its [README](src/modules/Actuators/README.md) |
+| **Heating** | `src/modules/Heating` | The heating schedule: zones, named levels, weekly programs, holidays, holds and boosts, all stored in the database, and each zone's current target. See its [README](src/modules/Heating/README.md) |
 | **SensorCatalog** | `src/modules/SensorCatalog` | Temperature sensors discovered in Home Assistant, kept in the database. See its [README](src/modules/SensorCatalog/README.md) |
 | **ConfigurationPlaceholders** | `src/libs/ConfigurationPlaceholders` | `${ENV_VAR}` placeholders in appsettings. See its [README](src/libs/ConfigurationPlaceholders/README.md) |
 | **LoggingAndTelemetry** | `src/libs/LoggingAndTelemetry` | Serilog (console + Seq), metrics and tracing (OTLP, Prometheus). See its [README](src/libs/LoggingAndTelemetry/README.md) |
 | **Messaging.Sensors** | `src/libs/Messaging.Sensors` | Sensor messages (readings, status changes) the Worker publishes and the Api consumes. See its [README](src/libs/Messaging.Sensors/README.md) |
 | **RabbitMqAdapter** | `src/libs/RabbitMqAdapter` | Publish and consume JSON messages through RabbitMQ. See its [README](src/libs/RabbitMqAdapter/README.md) |
 | **RabbitMqAdapter.Reliability** | `src/libs/RabbitMqAdapter.Reliability` | Retries and circuit breakers for RabbitMqAdapter consumers and the publisher. See its [README](src/libs/RabbitMqAdapter.Reliability/README.md) |
-| **Tests** | `src/tests` | xUnit tests. The `RabbitMqAdapter*.Tests`, `SensorCatalog.Tests` and `Actuators.Tests` projects start containers, so they need Docker |
+| **Tests** | `src/tests` | xUnit tests. The `RabbitMqAdapter*.Tests`, `SensorCatalog.Tests`, `Actuators.Tests` and `Heating.Tests` projects start containers, so they need Docker |
 | **Infrastructure** | `docker-compose.yml`, `docker/` | Postgres, RabbitMQ, Seq, OpenTelemetry Collector, Prometheus, Tempo, Grafana |
 
 ```
@@ -176,6 +177,12 @@ The Worker discovers the temperature sensors of Home Assistant at startup and ev
 are flagged `missing`, never deleted. `GET /api/v1/sensors` lists them with their current values, and
 `POST /api/v1/sensors/discover` runs discovery on demand. See the
 [SensorCatalog README](src/modules/SensorCatalog/README.md).
+
+## Heating
+
+Zones, levels, weekly programs, holidays and manual holds/boosts live in Postgres and are set through
+`/api/v1/heating/…`. Each zone's current target, and what decided it, is at `GET /api/v1/heating/targets`. Heating
+starts **off**; nothing switches the boiler yet. See the [Heating README](src/modules/Heating/README.md).
 
 ## Troubleshooting
 
