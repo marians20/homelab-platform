@@ -15,6 +15,8 @@ interface ActuatorCardProps {
   actuator: Actuator
   /** Whether a change of this actuator is on its way to the Api. */
   busy: boolean
+  /** Whether the heating controller owns this switch, so switching it by hand would be undone. */
+  controlledByHeating: boolean
   onSwitch: (actuator: Actuator, on: boolean) => void
   onKindChange: (actuator: Actuator, kind: ActuatorKind | null) => void
 }
@@ -22,9 +24,9 @@ interface ActuatorCardProps {
 const stateColors = { On: 'success', Off: 'default', Unavailable: 'error', Unknown: 'warning' } as const
 
 /** An actuator: what it drives, its state, an on/off switch and what kind it is. */
-export function ActuatorCard({ actuator, busy, onSwitch, onKindChange }: ActuatorCardProps) {
+export function ActuatorCard({ actuator, busy, controlledByHeating, onSwitch, onKindChange }: ActuatorCardProps) {
   const boiler = actuator.kind === 'Boiler'
-  const canSwitch = !actuator.missing && (actuator.state === 'On' || actuator.state === 'Off')
+  const canSwitch = !actuator.missing && !controlledByHeating && (actuator.state === 'On' || actuator.state === 'Off')
 
   return (
     <Card component="article" aria-label={actuator.name} sx={{ height: '100%', opacity: actuator.missing ? 0.6 : 1 }}>
@@ -58,6 +60,7 @@ export function ActuatorCard({ actuator, busy, onSwitch, onKindChange }: Actuato
           ) : (
             <Chip size="small" color={stateColors[actuator.state ?? 'Unknown']} label={actuator.state ?? 'Unknown'} />
           )}
+          {controlledByHeating && <Chip size="small" variant="outlined" color="warning" label="Controlled by heating" />}
           <TextField
             select
             size="small"

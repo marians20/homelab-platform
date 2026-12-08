@@ -18,6 +18,7 @@ import {
   type Actuator,
   type ActuatorKind,
 } from '../../api/actuators'
+import { getHeatingSettings, heatingSettingsQueryKey } from '../../api/heating'
 import { Loader } from '../../components/Loader'
 import { groupByArea } from '../../utils/groupByArea'
 import { ActuatorCard } from './ActuatorCard'
@@ -26,11 +27,13 @@ type Change = { id: string } & ({ on: boolean } | { kind: ActuatorKind | null })
 
 /**
  * The execution elements: every Home Assistant switch, with its state and an on/off switch. Mark the boiler relay
- * with Kind = Boiler. States are refreshed every 30 seconds, since they can change outside this app.
+ * with Kind = Boiler. While heating is on, the boiler's switch belongs to the heating controller and is locked here.
+ * States are refreshed every 30 seconds, since they can change outside this app.
  */
 export function ActuatorsPage() {
   const queryClient = useQueryClient()
   const actuators = useQuery({ queryKey: actuatorsQueryKey, queryFn: getActuators, refetchInterval: 30_000 })
+  const heating = useQuery({ queryKey: heatingSettingsQueryKey, queryFn: getHeatingSettings })
   const [message, setMessage] = useState<{ severity: 'success' | 'error'; text: string } | null>(null)
 
   const change = useMutation({
@@ -60,6 +63,11 @@ export function ActuatorsPage() {
   }, [actuators.data])
 
   const busyId = change.isPending ? change.variables.id : null
+
+  // While heating is on, the controller owns the boiler and would set a hand-switched relay back within a minute.
+  const heatingOn = heating.data?.enabled === true
+  const boilerId = heating.data?.boilerActuatorId ?? null
+  const isHeatingBoiler = (a: Actuator) => heatingOn && (boilerId === null ? a.kind === 'Boiler' : a.id === boilerId)
 
   return (
     <>
@@ -100,6 +108,7 @@ export function ActuatorsPage() {
                     <ActuatorCard
                       actuator={actuator}
                       busy={busyId === actuator.id}
+                      controlledByHeating={isHeatingBoiler(actuator)}
                       onSwitch={(a, on) => change.mutate({ id: a.id, on })}
                       onKindChange={(a, kind) => change.mutate({ id: a.id, kind })}
                     />

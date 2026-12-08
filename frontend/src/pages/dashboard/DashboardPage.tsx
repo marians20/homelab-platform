@@ -10,11 +10,12 @@ import Stack from '@mui/material/Stack'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { discoverSensors, getSensors, sensorsQueryKey, type DiscoveryResult } from '../../api/sensors'
 import { useLiveSensorReadings } from '../../api/useLiveSensorReadings'
 import { Loader } from '../../components/Loader'
 import { groupByArea } from '../../utils/groupByArea'
+import { useNow } from '../../utils/useNow'
 import { LiveIndicator } from './LiveIndicator'
 import { SensorCard } from './SensorCard'
 
@@ -117,14 +118,4 @@ export function DashboardPage() {
 function describe({ added, updated, missing, total }: DiscoveryResult): string {
   if (added + updated + missing === 0) return `Discovery done: no changes, ${total} sensors.`
   return `Discovery done: ${added} added, ${updated} updated, ${missing} missing, ${total} sensors.`
-}
-
-/** The current time, refreshed every `intervalMs`. */
-function useNow(intervalMs: number): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), intervalMs)
-    return () => clearInterval(timer)
-  }, [intervalMs])
-  return now
 }
