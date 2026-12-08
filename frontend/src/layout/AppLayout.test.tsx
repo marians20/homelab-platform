@@ -15,6 +15,8 @@ function setScreen(desktop: boolean) {
     removeListener: () => {},
     dispatchEvent: () => false,
   }))
+  // The top bar polls the heating status.
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ enabled: false, boilerOn: false, zones: [] })))
 }
 
 const drawer = () => document.querySelector('.MuiDrawer-root')
