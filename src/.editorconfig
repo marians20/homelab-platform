@@ -52,6 +52,9 @@ dotnet_diagnostic.SA1206.severity = none
 # CA2254: Template should be a static expression
 dotnet_diagnostic.CA2254.severity = silent
 
+# CA1848: Log through [LoggerMessage] methods, kept in each project's *Log class
+dotnet_diagnostic.CA1848.severity = error
+
 
 dotnet_diagnostic.SA1313.severity = none
 
@@ -265,3 +268,7 @@ indent_size = 2
 [*.json]
 indent_style = space
 indent_size = 2
+
+[tests/**.cs]
+# Tests may log directly
+dotnet_diagnostic.CA1848.severity = none

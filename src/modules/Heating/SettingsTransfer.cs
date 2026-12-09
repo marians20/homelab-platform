@@ -70,8 +70,7 @@ internal sealed class SettingsTransfer(
             return imported;
         });
 
-        logger.LogInformation(
-            "Settings imported from a file exported at {ExportedAt}: {Zones} zones, {Holidays} holidays, {Sensors} sensors, {Actuators} actuators, warnings {@Warnings}",
+        logger.SettingsImported(
             file.ExportedAt,
             result.Zones,
             result.Holidays,

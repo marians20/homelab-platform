@@ -59,12 +59,7 @@ internal sealed class ActuatorCatalog(
         await db.SaveChangesAsync(cancellationToken);
 
         var result = new ActuatorDiscoveryResult(added, updated, missing, known.Count + added);
-        logger.LogInformation(
-            "Actuator discovery: {Added} added, {Updated} updated, {Missing} missing, {Total} actuators",
-            result.Added,
-            result.Updated,
-            result.Missing,
-            result.Total);
+        logger.ActuatorsDiscovered(result.Added, result.Updated, result.Missing, result.Total);
         return result;
     }
 
@@ -96,7 +91,7 @@ internal sealed class ActuatorCatalog(
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        logger.LogInformation("Actuator {ActuatorId} ({EntityId}) is now kind {Kind}", id, actuator.EntityId, kind?.ToString() ?? "none");
+        logger.KindChanged(id, actuator.EntityId, kind?.ToString() ?? "none");
         return await WithStateAsync(actuator, cancellationToken);
     }
 
@@ -106,8 +101,7 @@ internal sealed class ActuatorCatalog(
         var actuator = await FindAsync(id, cancellationToken);
         var state = await switches.SetAsync(actuator.EntityId, on, cancellationToken);
 
-        logger.LogInformation(
-            "Actuator {ActuatorId} ({EntityId}, {Kind}) turned {Requested}; Home Assistant reports {State}",
+        logger.Switched(
             id,
             actuator.EntityId,
             actuator.Kind?.ToString() ?? "no kind",

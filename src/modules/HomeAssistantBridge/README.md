@@ -233,11 +233,11 @@ try
 }
 catch (SensorReadException ex) when (ex.IsTransient)
 {
-    logger.LogWarning("Home Assistant temporarily unreachable: {Message}", ex.Message);
+    logger.HomeAssistantUnreachable(ex.Message);              // [LoggerMessage] methods, see the main README
 }
 catch (SensorReadException ex)
 {
-    logger.LogError(ex, "Sensor {Sensor} misconfigured ({Failure})", ex.SensorId, ex.Failure);
+    logger.SensorMisconfigured(ex, ex.SensorId, ex.Failure);
 }
 ```
 

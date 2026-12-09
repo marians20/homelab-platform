@@ -24,13 +24,13 @@ internal sealed class MessageDispatcher<TMessage, THandler>(IServiceScopeFactory
         }
         catch (JsonException ex)
         {
-            logger.LogError(ex, "Message {MessageId} ({RoutingKey}) is not a valid {MessageType}; sending it to the DLQ.", context.MessageId, context.RoutingKey, typeof(TMessage).Name);
+            logger.InvalidMessage(ex, context.MessageId, context.RoutingKey, typeof(TMessage).Name);
             return DeliveryOutcome.DeadLetter;
         }
 
         if (message is null)
         {
-            logger.LogError("Message {MessageId} ({RoutingKey}) is empty; sending it to the DLQ.", context.MessageId, context.RoutingKey);
+            logger.EmptyMessage(context.MessageId, context.RoutingKey);
             return DeliveryOutcome.DeadLetter;
         }
 

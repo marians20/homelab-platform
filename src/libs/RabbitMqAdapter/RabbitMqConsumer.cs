@@ -31,7 +31,7 @@ internal sealed class RabbitMqConsumer<TMessage, THandler>(
             consumer.ReceivedAsync += (_, delivery) => OnReceivedAsync(channel, delivery, stoppingToken);
             await channel.BasicConsumeAsync(subscription.Queue, autoAck: false, consumer, stoppingToken);
 
-            logger.LogInformation("Consuming {Queue} ({Exchange} {RoutingKey}).", subscription.Queue, subscription.Exchange, subscription.RoutingKey);
+            logger.Consuming(subscription.Queue, subscription.Exchange, subscription.RoutingKey);
             await Task.Delay(Timeout.Infinite, stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -62,7 +62,7 @@ internal sealed class RabbitMqConsumer<TMessage, THandler>(
                     await channel.DisposeAsync();
                 }
 
-                logger.LogWarning(ex, "Cannot start consuming {Queue}; retrying in {Seconds} s.", subscription.Queue, options.Value.ConnectRetrySeconds);
+                logger.CannotStartConsuming(ex, subscription.Queue, options.Value.ConnectRetrySeconds);
                 await Task.Delay(TimeSpan.FromSeconds(options.Value.ConnectRetrySeconds), stoppingToken);
             }
         }

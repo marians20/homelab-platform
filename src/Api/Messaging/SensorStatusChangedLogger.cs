@@ -8,8 +8,7 @@ public sealed class SensorStatusChangedLogger(ILogger<SensorStatusChangedLogger>
 {
     public Task HandleAsync(SensorStatusChangedMessage message, MessageContext context, CancellationToken cancellationToken)
     {
-        logger.LogWarning(
-            "Sensor {SensorId} went from {PreviousStatus} to {Status} at {ChangedAt:u}",
+        logger.SensorStatusChanged(
             message.SensorId,
             message.PreviousStatus,
             message.Status,

@@ -34,7 +34,7 @@ internal sealed class ReliableMessagePublisher(IMessagePublisher inner, Resilien
                 UseJitter = true,
                 OnRetry = args =>
                 {
-                    logger.LogWarning(args.Outcome.Exception, "Publish failed; retry {Attempt} in {Delay}.", args.AttemptNumber + 1, args.RetryDelay);
+                    logger.PublishRetrying(args.Outcome.Exception, args.AttemptNumber + 1, args.RetryDelay);
                     return ValueTask.CompletedTask;
                 },
             });
@@ -50,7 +50,7 @@ internal sealed class ReliableMessagePublisher(IMessagePublisher inner, Resilien
                 BreakDuration = options.BreakDuration,
                 OnOpened = args =>
                 {
-                    logger.LogWarning(args.Outcome.Exception, "Publish circuit open: failing publishes for {Duration}.", args.BreakDuration);
+                    logger.PublishCircuitOpen(args.Outcome.Exception, args.BreakDuration);
                     return ValueTask.CompletedTask;
                 },
             })

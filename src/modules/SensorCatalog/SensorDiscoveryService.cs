@@ -22,12 +22,12 @@ internal sealed class SensorDiscoveryService(
             }
             catch (SensorReadException ex)
             {
-                logger.LogWarning("Sensor discovery failed, will retry next interval ({Failure}): {Message}", ex.Failure, ex.Message);
+                logger.DiscoveryFailedTransiently(ex.Failure, ex.Message);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
                 // Most likely the database is unreachable. Keep the host running and try again next interval.
-                logger.LogError(ex, "Sensor discovery failed, will retry next interval.");
+                logger.DiscoveryCrashed(ex);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));

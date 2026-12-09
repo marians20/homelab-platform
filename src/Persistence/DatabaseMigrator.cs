@@ -22,7 +22,7 @@ internal sealed class DatabaseMigrator(IServiceScopeFactory scopes, ILogger<Data
             return;
         }
 
-        logger.LogInformation("Applying {Count} database migration(s): {Migrations}", pending.Count, pending);
+        logger.ApplyingMigrations(pending.Count, pending);
         await db.Database.MigrateAsync(cancellationToken);
     }
 

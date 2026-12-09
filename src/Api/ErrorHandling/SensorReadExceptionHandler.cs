@@ -19,7 +19,7 @@ internal sealed class SensorReadExceptionHandler(
             return false;
         }
 
-        logger.LogWarning(ex, "Home Assistant request failed ({Failure})", ex.Failure);
+        logger.HomeAssistantRequestFailed(ex, ex.Failure);
 
         var status = ex switch
         {

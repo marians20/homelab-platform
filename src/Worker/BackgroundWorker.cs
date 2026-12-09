@@ -50,14 +50,13 @@ public class BackgroundWorker(
             var sensors = await sensorCatalog.GetPolledSensorIdsAsync(stoppingToken);
             if (sensors.Count == 0)
             {
-                logger.LogWarning("No sensors to poll: the catalog has no enabled sensors. Run discovery or enable some.");
+                logger.NoSensorsToPoll();
                 return;
             }
 
             foreach (var reading in await sensorReader.GetManyAsync(sensors, stoppingToken))
             {
-                logger.LogInformation(
-                    "Sensor {SensorId} = {Value} {Unit} ({Status}{Estimated}, changed {LastChanged:u})",
+                logger.SensorPolled(
                     reading.Id,
                     reading.RawValue,
                     reading.Unit,
@@ -70,17 +69,17 @@ public class BackgroundWorker(
         }
         catch (SensorReadException ex) when (ex.IsTransient)
         {
-            logger.LogWarning("Sensor poll failed, will retry next interval: {Message}", ex.Message);
+            logger.SensorPollFailedTransiently(ex.Message);
         }
         catch (SensorReadException ex)
         {
             // Configuration problem (bad token, unmapped or unknown sensor): keep running, but make it loud.
-            logger.LogError(ex, "Sensor poll failed ({Failure}): {Message}", ex.Failure, ex.Message);
+            logger.SensorPollFailed(ex, ex.Failure, ex.Message);
         }
         catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
         {
             // Most likely the database is unreachable. Keep polling rather than stop the host.
-            logger.LogError(ex, "Sensor poll failed, will retry next interval.");
+            logger.SensorPollCrashed(ex);
         }
     }
 
@@ -89,12 +88,11 @@ public class BackgroundWorker(
         try
         {
             var devices = await deviceCatalog.ListDevicesAsync(stoppingToken);
-            logger.LogInformation("Home Assistant has {Count} devices", devices.Count);
+            logger.DeviceCount(devices.Count);
 
             foreach (var device in devices)
             {
-                logger.LogInformation(
-                    "Device {Name} ({Manufacturer} {Model}) in {Area}",
+                logger.DeviceListed(
                     device.Name,
                     device.Manufacturer ?? "?",
                     device.Model ?? "?",
@@ -102,8 +100,7 @@ public class BackgroundWorker(
 
                 foreach (var entity in device.Entities)
                 {
-                    logger.LogInformation(
-                        "    {EntityId} = {State} {Unit} [{DeviceClass}] {Name}",
+                    logger.EntityListed(
                         entity.EntityId,
                         entity.State,
                         entity.Unit,
@@ -114,7 +111,7 @@ public class BackgroundWorker(
         }
         catch (SensorReadException ex)
         {
-            logger.LogError(ex, "Listing Home Assistant devices failed ({Failure}): {Message}", ex.Failure, ex.Message);
+            logger.ListingDevicesFailed(ex, ex.Failure, ex.Message);
         }
     }
 
@@ -123,9 +120,8 @@ public class BackgroundWorker(
         var report = await healthChecks.CheckHealthAsync(stoppingToken);
         foreach (var (name, entry) in report.Entries)
         {
-            logger.Log(
+            logger.HealthCheck(
                 entry.Status == HealthStatus.Healthy ? LogLevel.Information : LogLevel.Error,
-                "Health check {Name}: {Status} - {Description}",
                 name,
                 entry.Status,
                 entry.Description);
@@ -149,7 +145,7 @@ public class BackgroundWorker(
         {
             // The broker is unreachable even after the publisher's retries. Readings are periodic, so carry on;
             // an unpublished status change is published with the next reading.
-            logger.LogWarning(ex, "Publishing sensor {SensorId} failed.", reading.SensorId);
+            logger.PublishingSensorFailed(ex, reading.SensorId);
         }
     }
 }

@@ -31,7 +31,7 @@ internal sealed class HeatingHolidays(
         db.HeatingHolidays.Add(row);
         await db.SaveChangesAsync(cancellationToken);
 
-        logger.LogInformation("Heating holiday {HolidayId} added: {@Holiday}", row.Id, holiday);
+        logger.HolidayAdded(row.Id, holiday);
         return ToInfo(row);
     }
 
@@ -44,7 +44,7 @@ internal sealed class HeatingHolidays(
         await ApplyAsync(db, row, holiday, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
-        logger.LogInformation("Heating holiday {HolidayId} changed: {@Holiday}", row.Id, holiday);
+        logger.HolidayChanged(row.Id, holiday);
         return ToInfo(row);
     }
 
@@ -57,7 +57,7 @@ internal sealed class HeatingHolidays(
             throw new HeatingNotFoundException("holiday", id);
         }
 
-        logger.LogInformation("Heating holiday {HolidayId} deleted", id);
+        logger.HolidayDeleted(id);
     }
 
     private static HolidayInfo ToInfo(HeatingHoliday h) => new(h.Id, h.Name, h.Start, h.End, h.Level, h.Priority, h.ZoneId);

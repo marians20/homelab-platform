@@ -58,10 +58,14 @@ public sealed class SensorReadingHandler(ILogger<SensorReadingHandler> logger) :
 {
     public Task HandleAsync(SensorReading message, MessageContext context, CancellationToken ct)
     {
-        logger.LogInformation("{Sensor} = {Value}", message.SensorId, message.Value);
+        logger.SensorReadingReceived(message.SensorId, message.Value);
         return Task.CompletedTask;
     }
 }
+
+// In the project's log class (see "Logging" in the main README)
+[LoggerMessage(LogLevel.Information, "{Sensor} = {Value}")]
+public static partial void SensorReadingReceived(this ILogger logger, string sensor, double value);
 
 builder.Services.AddRabbitMqConsumer<SensorReading, SensorReadingHandler>(
     new MessageSubscription(Exchange: "sensors", Queue: "api.sensor-readings", RoutingKey: "sensor.#"));

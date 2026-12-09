@@ -56,12 +56,7 @@ internal sealed class SensorCatalogService(
         await db.SaveChangesAsync(cancellationToken);
 
         var result = new DiscoveryResult(added, updated, missing, known.Count + added);
-        logger.LogInformation(
-            "Sensor discovery: {Added} added, {Updated} updated, {Missing} missing, {Total} in the catalog",
-            result.Added,
-            result.Updated,
-            result.Missing,
-            result.Total);
+        logger.SensorsDiscovered(result.Added, result.Updated, result.Missing, result.Total);
         return result;
     }
 
