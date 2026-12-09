@@ -9,7 +9,7 @@ internal static partial class WorkerLog
     [LoggerMessage(LogLevel.Warning, "No sensors to poll: the catalog has no enabled sensors. Run discovery or enable some.")]
     public static partial void NoSensorsToPoll(this ILogger logger);
 
-    [LoggerMessage(LogLevel.Information, "Sensor {SensorId} = {Value} {Unit} ({Status}{Estimated}, changed {LastChanged:u})")]
+    [LoggerMessage(LogLevel.Debug, "Sensor {SensorId} = {Value} {Unit} ({Status}{Estimated}, changed {LastChanged:u})")]
     public static partial void SensorPolled(this ILogger logger, SensorId sensorId, string? value, string? unit, SensorStatus status, string estimated, DateTimeOffset lastChanged);
 
     [LoggerMessage(LogLevel.Warning, "Sensor poll failed, will retry next interval: {Message}")]

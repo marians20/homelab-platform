@@ -262,7 +262,7 @@ flowchart LR
 | Class | Responsibility |
 |---|---|
 | `HomeAssistantClient` | Typed `HttpClient` over the REST API, with the standard resilience handler (timeouts, retries, circuit breaker). Turns every HTTP failure into a coded `SensorReadException` |
-| `HomeAssistantSensorReader` | Resolves logical ids to entity ids, reads one state each (fewer than 4 sensors) or all states at once (4 or more), reads history |
+| `HomeAssistantSensorReader` | Resolves logical ids to entity ids, reads one state each (fewer than 16 entities) or all states at once (16 or more), reads history |
 | `PlausibleSensorReader` | Decorator registered as `ISensorReader`. Catches implausible jumps, asks Home Assistant to refresh the sensor, re-reads, and stands in the last good value while it decides. State is in `SensorPlausibility` (a singleton, per process) |
 | `HomeAssistantSwitchController` | Reads switch states and calls `switch.turn_on` / `turn_off` |
 | `HomeAssistantWebSocketClient` | One long-lived WebSocket connection, authenticated once, for registry commands that REST does not offer. Reconnects on demand |

@@ -131,7 +131,7 @@ description pattern in its `Error` class. The Api answers them as Problem Detail
 | Api / Swagger UI (IDE, `https`) | https://localhost:7292/swagger | | |
 | OpenAPI document | `<api>/openapi/v1.json` | | |
 | Grafana | http://localhost:3000 | `admin` / `admin` | Asks for a new password on first login. Dashboard: **Homelab services** |
-| Prometheus | http://localhost:9091 | | Scrapes the collector every 5 s |
+| Prometheus | http://localhost:9091 | | Scrapes the collector every 30 s, keeps 15 days (at most 1 GB) |
 | Seq | http://localhost:5341 | | No authentication |
 | RabbitMQ management | http://localhost:15672 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` from `.env` | AMQP on `localhost:5672` |
 | Postgres | `localhost:5432` | `POSTGRES_USER` / `POSTGRES_PASSWORD` from `.env` | Database `POSTGRES_DB` |
@@ -160,16 +160,23 @@ an environment variable, using `__` for nesting (e.g. `Observability__SeqUrl`).
 | `Observability` | `ServiceName`, `SeqUrl`, `SeqApiKey`, `OtlpEndpoint`, `PrometheusPort` |
 
 In Docker, `docker-compose.yml` points the apps at the containers (`http://seq`, `http://otel-collector:4317`) and
-sets `OTEL_METRIC_EXPORT_INTERVAL=5000`, so metrics reach Prometheus within a few seconds.
+sets `OTEL_METRIC_EXPORT_INTERVAL=30000`, matching Prometheus's 30 s scrape: nothing in the platform changes faster.
+Set `HOME_ASSISTANT_URL` in `.env` to Home Assistant's LAN address, so the containers reach it directly instead of
+through the public hostname (see `.env.example`).
 
 ## Observability
 
-- **Logs**: Seq. Every event carries `Application`, `TraceId` and `SpanId`, so a log line leads to its trace.
+- **Logs**: Seq. Every event carries `Application`, `TraceId` and `SpanId`, so a log line leads to its trace. The
+  Worker logs each polled value at Debug, so set `Serilog:MinimumLevel:Override:Worker` to `Debug` to see them.
 - **Metrics**: Api and Worker → OTLP → collector → Prometheus → Grafana. The **Homelab services** dashboard
   covers incoming requests, outgoing HTTP calls and the .NET runtime.
 - **Traces**: Api and Worker → OTLP → collector → Tempo → Grafana. A sensor message is one trace: the Worker's
   `publish sensors:reading.…` span and the Api's `deliver` span. In Grafana → Explore → Tempo, query
   `{resource.service.name="Worker"} >> {resource.service.name="Api"}`.
+
+**Retention.** Tempo keeps traces 7 days (`docker/tempo/tempo.yaml`), Prometheus 15 days or 1 GB (its `command` in
+`docker-compose.yml`). Seq keeps everything until told otherwise: set a policy once in Seq → Settings → Data, e.g.
+delete events older than 14 days. Docker keeps at most 3 × 10 MB of console output per container.
 
 The collector config is in `docker/otel-collector/config.yaml`, Prometheus in `docker/prometheus/prometheus.yml`,
 Tempo in `docker/tempo/tempo.yaml`, and Grafana's data sources and dashboards under `docker/grafana/`.

@@ -17,7 +17,7 @@ public sealed class HomeAssistantSwitchControllerTests
     private readonly List<(string Path, string? Body)> _calls = [];
 
     [Fact]
-    public async Task GetStatesAsync_reads_all_states_once_and_keeps_the_asked_switches()
+    public async Task GetStatesAsync_reads_each_asked_switch_and_leaves_unknown_ones_out()
     {
         var (controller, handler) = Create();
 
@@ -27,7 +27,8 @@ public sealed class HomeAssistantSwitchControllerTests
         Assert.Equal(SwitchState.On, states["switch.plug"]);
         Assert.Equal(SwitchState.Unavailable, states["switch.offline"]);
         Assert.False(states.ContainsKey("switch.gone"));
-        Assert.Equal("/api/states", Assert.Single(handler.Requests).RequestUri!.AbsolutePath);
+        Assert.Equal(4, handler.Requests.Count);
+        Assert.All(handler.Requests, r => Assert.StartsWith("/api/states/switch.", r.RequestUri!.AbsolutePath, StringComparison.Ordinal));
     }
 
     [Fact]

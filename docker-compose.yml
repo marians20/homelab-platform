@@ -1,8 +1,16 @@
+# Docker keeps every container's console output in a file; without limits it grows forever.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
 
   postgres:
     image: postgres:18
     container_name: postgres
+    logging: *logging
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
@@ -21,6 +29,7 @@ services:
   rabbitmq:
     image: rabbitmq:4-management
     container_name: rabbitmq
+    logging: *logging
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
@@ -34,6 +43,7 @@ services:
   seq:
     image: datalust/seq:latest
     container_name: seq
+    logging: *logging
     restart: unless-stopped
     environment:
       ACCEPT_EULA: "Y"
@@ -46,6 +56,7 @@ services:
   otel-collector:
     image: otel/opentelemetry-collector:0.166.0
     container_name: otel-collector
+    logging: *logging
     restart: unless-stopped
     command: ["--config=/etc/otelcol/config.yaml"]
     depends_on:
@@ -59,6 +70,7 @@ services:
   tempo:
     image: grafana/tempo:latest
     container_name: tempo
+    logging: *logging
     restart: unless-stopped
     command: ["-config.file=/etc/tempo/tempo.yaml"]
     volumes:
@@ -68,7 +80,13 @@ services:
   prometheus:
     image: prom/prometheus:latest
     container_name: prometheus
+    logging: *logging
     restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=1GB
     volumes:
       - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
@@ -78,6 +96,7 @@ services:
   grafana:
     image: grafana/grafana:latest
     container_name: grafana
+    logging: *logging
     restart: unless-stopped
     depends_on:
       - prometheus
@@ -94,6 +113,7 @@ services:
       context: ./src
       dockerfile: Api/Dockerfile
     container_name: api
+    logging: *logging
     restart: unless-stopped
     depends_on:
       postgres:
@@ -106,13 +126,15 @@ services:
         condition: service_started
     environment:
       HOME_ASSISTANT_API_KEY: ${HOME_ASSISTANT_API_KEY}
+      # Set HOME_ASSISTANT_URL in .env to reach Home Assistant on the LAN instead of through the public hostname.
+      HomeAssistant__BaseUrl: ${HOME_ASSISTANT_URL:-https://manunu.go.ro}
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
       RabbitMq__Host: rabbitmq
       RabbitMq__UserName: ${RABBITMQ_USER}
       RabbitMq__Password: ${RABBITMQ_PASSWORD}
       Observability__SeqUrl: http://seq
       Observability__OtlpEndpoint: http://otel-collector:4317
-      OTEL_METRIC_EXPORT_INTERVAL: 5000   # ms; the default is 60000
+      OTEL_METRIC_EXPORT_INTERVAL: 30000   # ms; the default is 60000. Prometheus scrapes every 30 s
     ports:
       - "5080:8080"   # 5000 is taken by macOS AirPlay Receiver
 
@@ -121,6 +143,7 @@ services:
       context: ./src
       dockerfile: Worker/Dockerfile
     container_name: worker
+    logging: *logging
     restart: unless-stopped
     depends_on:
       postgres:
@@ -133,13 +156,15 @@ services:
         condition: service_started
     environment:
       HOME_ASSISTANT_API_KEY: ${HOME_ASSISTANT_API_KEY}
+      # Set HOME_ASSISTANT_URL in .env to reach Home Assistant on the LAN instead of through the public hostname.
+      HomeAssistant__BaseUrl: ${HOME_ASSISTANT_URL:-https://manunu.go.ro}
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
       RabbitMq__Host: rabbitmq
       RabbitMq__UserName: ${RABBITMQ_USER}
       RabbitMq__Password: ${RABBITMQ_PASSWORD}
       Observability__SeqUrl: http://seq
       Observability__OtlpEndpoint: http://otel-collector:4317
-      OTEL_METRIC_EXPORT_INTERVAL: 5000   # ms; the default is 60000
+      OTEL_METRIC_EXPORT_INTERVAL: 30000   # ms; the default is 60000. Prometheus scrapes every 30 s
 
   frontend:
     build:
@@ -147,6 +172,7 @@ services:
       args:
         VITE_API_URL: ""   # empty: same origin, nginx proxies /api and /hubs to the Api
     container_name: frontend
+    logging: *logging
     restart: unless-stopped
     depends_on:
       - api

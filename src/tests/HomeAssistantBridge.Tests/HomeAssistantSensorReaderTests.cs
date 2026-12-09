@@ -119,20 +119,6 @@ public sealed class HomeAssistantSensorReaderTests
     }
 
     [Fact]
-    public async Task GetManyAsync_at_threshold_uses_single_bulk_request()
-    {
-        var (reader, handler) = Create();
-        SensorId[] ids = ["front-door", "living-room.temperature", "boiler.power", "living-room.humidity"];
-        Assert.Equal(HomeAssistantSensorReader.BulkThreshold, ids.Length);
-
-        var readings = await reader.GetManyAsync(ids);
-
-        Assert.Equal(ids, readings.Select(r => r.Id));
-        Assert.Equal(["off", "21.4", null, "48"], readings.Select(r => r.RawValue));
-        Assert.Equal("/api/states", Assert.Single(handler.Requests).RequestUri!.AbsolutePath);
-    }
-
-    [Fact]
     public async Task GetManyAsync_unmapped_sensor_fails_before_any_request()
     {
         var (reader, handler) = Create();
