@@ -14,6 +14,10 @@ connections, retries or business logic.
 Both go to the `sensors` topic exchange. The message type comes first in the routing key because sensor ids may
 contain dots (`living-room.temperature`): a binding selects a type with `reading.#` or `status.#`.
 
+A reading with `estimated: true` replaces an implausible value the sensor reported (see
+[HomeAssistantBridge](../../modules/HomeAssistantBridge/README.md#implausible-readings)): its value is the sensor's
+last good one.
+
 On the wire the messages are camelCase JSON and the status is a string (`"Unavailable"`), so adding a status never
 shifts existing ones. Add fields only; never rename or remove them.
 

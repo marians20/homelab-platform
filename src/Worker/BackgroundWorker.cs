@@ -57,11 +57,12 @@ public class BackgroundWorker(
             foreach (var reading in await sensorReader.GetManyAsync(sensors, stoppingToken))
             {
                 logger.LogInformation(
-                    "Sensor {SensorId} = {Value} {Unit} ({Status}, changed {LastChanged:u})",
+                    "Sensor {SensorId} = {Value} {Unit} ({Status}{Estimated}, changed {LastChanged:u})",
                     reading.Id,
                     reading.RawValue,
                     reading.Unit,
                     reading.Status,
+                    reading.Estimated ? ", estimated" : string.Empty,
                     reading.LastChanged);
 
                 await PublishAsync(reading.ToMessage(), stoppingToken);

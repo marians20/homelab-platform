@@ -122,6 +122,9 @@ public sealed class ResilienceAndHealthTests
             ["HomeAssistant:TimeoutSeconds"] = timeoutSeconds.ToString(),
             ["HomeAssistant:MaxRetries"] = "2",
             ["HomeAssistant:Sensors:room.temp"] = "sensor.t",
+
+            // These tests count requests; the plausibility check would add a history read.
+            ["SensorPlausibility:Enabled"] = "false",
         }).Build();
 
         var services = new ServiceCollection();

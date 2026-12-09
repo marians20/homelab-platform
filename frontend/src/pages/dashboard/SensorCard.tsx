@@ -62,6 +62,11 @@ export function SensorCard({ sensor, now }: SensorCardProps) {
           {!sensor.missing && sensor.status && sensor.status !== 'Ok' && (
             <Chip size="small" color="error" variant="outlined" label={sensor.status} />
           )}
+          {hasValue && sensor.estimated && (
+            <Tooltip title="The sensor reported an implausible value; this is its last good one">
+              <Chip size="small" color="warning" variant="outlined" label="Estimated" />
+            </Tooltip>
+          )}
           {sensor.lastChanged && (
             <Typography variant="caption" color="text.secondary">
               changed {timeAgo(sensor.lastChanged, now)}

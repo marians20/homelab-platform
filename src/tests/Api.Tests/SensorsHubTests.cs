@@ -34,12 +34,12 @@ public sealed class SensorsHubTests(ApiFactory factory)
             NullLogger<SensorReadingBroadcaster>.Instance);
         var changed = new DateTimeOffset(2026, 12, 8, 9, 0, 0, TimeSpan.Zero);
         await broadcaster.HandleAsync(
-            new SensorReadingMessage("kitchen-temperature", "21.5", 21.5, "°C", SensorState.Ok, changed, changed),
+            new SensorReadingMessage("kitchen-temperature", "21.5", 21.5, "°C", SensorState.Ok, changed, changed, Estimated: true),
             new MessageContext("m1", "reading.kitchen-temperature", false, 1),
             CancellationToken.None);
 
         var update = await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.Equal(new SensorReadingUpdate("kitchen-temperature", 21.5, "°C", "Ok", changed), update);
+        Assert.Equal(new SensorReadingUpdate("kitchen-temperature", 21.5, "°C", "Ok", changed, Estimated: true), update);
     }
 
     [Fact]

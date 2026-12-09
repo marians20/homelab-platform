@@ -16,6 +16,8 @@ export interface Sensor {
   unit: string | null
   status: SensorStatus | null
   lastChanged: string | null
+  /** The sensor reported an implausible value (e.g. a 0 °C glitch); value is its last good one. */
+  estimated: boolean
 }
 
 /** A new reading of one sensor, pushed by the Api's sensors hub. */
@@ -25,6 +27,7 @@ export interface SensorReadingUpdate {
   unit: string | null
   status: SensorStatus
   lastChanged: string
+  estimated: boolean
 }
 
 export interface DiscoveryResult {
@@ -59,14 +62,21 @@ export const discoverSensors = () => request<DiscoveryResult>('/api/v1/sensors/d
 export function applyReading(sensors: Sensor[] | undefined, update: SensorReadingUpdate): Sensor[] | undefined {
   return sensors?.map(sensor =>
     sensor.id === update.id
-      ? { ...sensor, value: update.value, unit: update.unit, status: update.status, lastChanged: update.lastChanged }
+      ? {
+          ...sensor,
+          value: update.value,
+          unit: update.unit,
+          status: update.status,
+          lastChanged: update.lastChanged,
+          estimated: update.estimated,
+        }
       : sensor,
   )
 }
 
 /**
  * Appends a pushed reading to a sensor's history when it is a new value, and drops the points that left the
- * window of `hours` before `now`.
+ * window of `hours` before `now`. An estimated reading is not a new value, so it is left out.
  */
 export function appendReading(
   points: SensorHistoryPoint[] | undefined,
@@ -74,7 +84,7 @@ export function appendReading(
   hours: number,
   now: number = Date.now(),
 ): SensorHistoryPoint[] | undefined {
-  if (!points) return points
+  if (!points || update.estimated) return points
   const last = points.at(-1)
   if (last && Date.parse(last.timestamp) >= Date.parse(update.lastChanged)) return points
 

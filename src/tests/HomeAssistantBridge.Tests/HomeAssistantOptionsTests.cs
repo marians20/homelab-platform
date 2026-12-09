@@ -36,7 +36,7 @@ public sealed class HomeAssistantOptionsTests
         });
 
         Assert.NotNull(sp.GetRequiredService<HomeAssistantClient>());
-        Assert.IsType<HomeAssistantSensorReader>(sp.GetRequiredService<ISensorReader>());
+        Assert.IsType<PlausibleSensorReader>(sp.GetRequiredService<ISensorReader>());
     }
 
     [Theory]
@@ -82,6 +82,7 @@ public sealed class HomeAssistantOptionsTests
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(configuration);
+        services.AddLogging();
         services.AddHomeAssistantBridge();
         return services.BuildServiceProvider();
     }

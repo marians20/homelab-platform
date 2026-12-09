@@ -182,6 +182,36 @@ foreach (var p in points)
 - An empty list means "no changes in that range"; an unknown entity throws `NotFound`.
 - Home Assistant keeps history only for its recorder's `purge_keep_days` (10 days by default).
 - Long ranges can be slow; raise `TimeoutSeconds` if multi-week queries time out.
+- History is returned as Home Assistant recorded it, glitches included (see below).
+
+## Implausible readings
+
+Thermometers sometimes report a glitch, typically `0`, for one report. `ISensorReader` (`PlausibleSensorReader`
+around `HomeAssistantSensorReader`) catches these in `GetAsync` and `GetManyAsync`, so every consumer gets the
+cleaned value.
+
+1. **Reference.** Each sensor's last good value, kept in memory for `ReferenceHours`. A sensor without one (first
+   read since the process started, or not read for that long) gets the median of its history over that period.
+2. **Suspect.** A reading more than `MaxJump` away from the reference.
+3. **Re-read.** A new suspect report is re-read once: Home Assistant is asked to refresh the sensor
+   (`homeassistant.update_entity`), and after `ReReadDelaySeconds` the suspect sensors are read again. Integrations
+   that poll their device read it again; ones the device pushes to keep the glitch until the device's next report,
+   so the same report is never re-read twice.
+4. **Real change or glitch.** A suspect value is taken once Home Assistant has a *different* report (new
+   `last_updated`) within `MaxJump` of it: a real change, such as an opened window, is reported again; a stuck glitch
+   is not.
+5. **In its place**, the last good value, marked `Estimated`, for up to `HoldMinutes` after it was seen; after that
+   the reading is `Unavailable`. Each anomaly is logged once as a warning.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `SensorPlausibility:Enabled` | `true` | Off: readings are passed on as Home Assistant reports them |
+| `SensorPlausibility:MaxJump` | `5` | How far (in the sensor's unit) a reading may be from the reference |
+| `SensorPlausibility:ReferenceHours` | `6` | How long the last good value is the reference; also the history window |
+| `SensorPlausibility:HoldMinutes` | `30` | How long the last good value stands in for a suspect reading |
+| `SensorPlausibility:ReReadDelaySeconds` | `5` | Wait between the refresh and the re-read |
+
+The memory is per process: the Worker and the Api each keep their own.
 
 ## Error handling
 
@@ -362,11 +392,14 @@ instance (look for `TODO` in the test files) to pin the real format.
 | Health check | `GET /api/` |
 | `GetAsync`, `GetManyAsync` (< 4 sensors) | `GET /api/states/{entity_id}` |
 | `GetManyAsync` (≥ 4 sensors) | `GET /api/states` |
-| `GetHistoryAsync` | `GET /api/history/period/{from}?filter_entity_id=…&end_time=…&minimal_response&no_attributes` |
+| `GetHistoryAsync`, a sensor's first plausibility reference | `GET /api/history/period/{from}?filter_entity_id=…&end_time=…&minimal_response&no_attributes` |
+| Re-reading a suspect sensor | `POST /api/services/homeassistant/update_entity` |
+| `ISwitchController.SetAsync` | `POST /api/services/switch/turn_on` / `turn_off` |
 | `ListDevicesAsync` | WebSocket `/api/websocket`: `config/device_registry/list`, `config/entity_registry/list`, `config/area_registry/list`, `get_states` |
 
 REST requests send `Authorization: Bearer <Token>`; the WebSocket connection sends the same token in
-its `auth` message. The adapter only reads; it never calls services or changes state in Home Assistant.
+its `auth` message. Besides reading, the adapter switches switches and asks Home Assistant to refresh a suspect
+sensor.
 
 ## Limitations and possible extensions
 

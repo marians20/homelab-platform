@@ -14,6 +14,7 @@ const sensor = (id: string, value: number): Sensor => ({
   unit: '°C',
   status: 'Ok',
   lastChanged: '2026-12-01T08:00:00Z',
+  estimated: false,
 })
 
 describe('applyReading', () => {
@@ -26,14 +27,15 @@ describe('applyReading', () => {
       unit: '°C',
       status: 'Ok',
       lastChanged: '2026-12-08T09:00:00Z',
+      estimated: true,
     })
 
     expect(updated?.[0]).toBe(list[0])
-    expect(updated?.[1]).toMatchObject({ value: 22.5, lastChanged: '2026-12-08T09:00:00Z', name: 'b' })
+    expect(updated?.[1]).toMatchObject({ value: 22.5, lastChanged: '2026-12-08T09:00:00Z', name: 'b', estimated: true })
   })
 
   it('ignores a reading when the list is not loaded yet', () => {
-    expect(applyReading(undefined, { id: 'a', value: 1, unit: null, status: 'Ok', lastChanged: '' })).toBeUndefined()
+    expect(applyReading(undefined, { id: 'a', value: 1, unit: null, status: 'Ok', lastChanged: '', estimated: false })).toBeUndefined()
   })
 })
 
@@ -43,8 +45,8 @@ describe('appendReading', () => {
     { timestamp: '2026-12-07T09:00:00Z', value: 18 },
     { timestamp: '2026-12-08T09:00:00Z', value: 20 },
   ]
-  const reading = (lastChanged: string, value: number | null, status: 'Ok' | 'Unavailable' = 'Ok') =>
-    ({ id: 'a', value, unit: '°C', status, lastChanged }) as const
+  const reading = (lastChanged: string, value: number | null, status: 'Ok' | 'Unavailable' = 'Ok', estimated = false) =>
+    ({ id: 'a', value, unit: '°C', status, lastChanged, estimated }) as const
 
   it('adds a new value and drops the points older than the period', () => {
     const updated = appendReading(history, reading('2026-12-08T09:30:00Z', 21), 24, now)
@@ -57,6 +59,10 @@ describe('appendReading', () => {
 
   it('ignores a reading of a value it already has', () => {
     expect(appendReading(history, reading('2026-12-08T09:00:00Z', 20), 24, now)).toBe(history)
+  })
+
+  it('leaves out an estimated reading', () => {
+    expect(appendReading(history, reading('2026-12-08T09:30:00Z', 20, 'Ok', true), 24, now)).toBe(history)
   })
 
   it('records an unavailable sensor as no value', () => {

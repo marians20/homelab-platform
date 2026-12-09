@@ -8,6 +8,9 @@ namespace HomeAssistantBridge.Abstractions;
 /// <param name="Status">Whether the reading carries a usable value.</param>
 /// <param name="LastChanged">When the value last changed.</param>
 /// <param name="LastUpdated">When the source last refreshed the sensor (may be later than <paramref name="LastChanged"/>).</param>
+/// <param name="Estimated">
+/// The source reported an implausible value (e.g. a 0 °C glitch), and this is the sensor's last good value in its place.
+/// </param>
 public sealed record SensorReading(
     SensorId Id,
     string? RawValue,
@@ -15,4 +18,5 @@ public sealed record SensorReading(
     string? Unit,
     SensorStatus Status,
     DateTimeOffset LastChanged,
-    DateTimeOffset LastUpdated);
+    DateTimeOffset LastUpdated,
+    bool Estimated = false);
