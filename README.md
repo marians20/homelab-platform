@@ -174,8 +174,7 @@ through the public hostname (see `.env.example`).
   `publish sensors:reading.…` span and the Api's `deliver` span. In Grafana → Explore → Tempo, query
   `{resource.service.name="Worker"} >> {resource.service.name="Api"}`.
 
-**Retention.** Tempo keeps traces 7 days (`docker/tempo/tempo.yaml`), Prometheus 15 days or 1 GB (its `command` in
-`docker-compose.yml`). Seq keeps everything until told otherwise: set a policy once in Seq → Settings → Data, e.g.
+**Retention.** Prometheus keeps 15 days or 1 GB (its `command` in `docker-compose.yml`); Tempo keeps its default. Seq keeps everything until told otherwise: set a policy once in Seq → Settings → Data, e.g.
 delete events older than 14 days. Docker keeps at most 3 × 10 MB of console output per container.
 
 The collector config is in `docker/otel-collector/config.yaml`, Prometheus in `docker/prometheus/prometheus.yml`,

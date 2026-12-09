@@ -9,11 +9,6 @@ distributor:
         grpc:
           endpoint: 0.0.0.0:4317
 
-# Keep traces for a week; the default is 14 days.
-compactor:
-  compaction:
-    block_retention: 168h
-
 storage:
   trace:
     backend: local
