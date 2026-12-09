@@ -149,6 +149,49 @@ public sealed class HomeAssistantClientTests
         Assert.Equal(Errors.Error.TokenRejected.Code, ex.Code);
     }
 
+    [Fact]
+    public async Task GetStatesAsync_below_the_threshold_reads_each_entity_once_and_leaves_unknown_ones_out()
+    {
+        var (client, handler) = Create(StatesOf(["sensor.a", "sensor.b"]));
+
+        var states = await client.GetStatesAsync(["sensor.a", "sensor.b", "sensor.a", "sensor.gone"]);
+
+        Assert.Equal(["sensor.a", "sensor.b"], states.Keys.Order());
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.All(handler.Requests, r => Assert.NotEqual("/api/states", r.RequestUri!.AbsolutePath));
+    }
+
+    [Fact]
+    public async Task GetStatesAsync_from_the_threshold_reads_every_state_once_and_keeps_the_asked_ones()
+    {
+        var asked = Enumerable.Range(1, HomeAssistantClient.BulkThreshold).Select(i => $"sensor.s{i}").ToList();
+        var (client, handler) = Create(StatesOf([.. asked, "sensor.other"]));
+
+        var states = await client.GetStatesAsync(asked);
+
+        Assert.Equal(asked.Order(), states.Keys.Order());
+        Assert.Equal("/api/states", Assert.Single(handler.Requests).RequestUri!.AbsolutePath);
+    }
+
+    /// <summary>A fake Home Assistant knowing <paramref name="entityIds"/>, each with state "1".</summary>
+    private static FakeHttpMessageHandler StatesOf(IReadOnlyCollection<string> entityIds)
+    {
+        static string StateJson(string id) =>
+            $$"""{"entity_id":"{{id}}","state":"1","attributes":{},"last_changed":"2026-12-08T09:00:00+00:00","last_updated":"2026-12-08T09:00:00+00:00"}""";
+
+        return new FakeHttpMessageHandler((request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var id = path.StartsWith("/api/states/", StringComparison.Ordinal) ? path["/api/states/".Length..] : null;
+            var json = id is null
+                ? $"[{string.Join(',', entityIds.Select(StateJson))}]"
+                : entityIds.Contains(id) ? StateJson(id) : null;
+            return Task.FromResult(json is null
+                ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") });
+        });
+    }
+
     private static (HomeAssistantClient Client, FakeHttpMessageHandler Handler) Create(
         FakeHttpMessageHandler handler,
         string baseUrl = "https://ha.example.test",

@@ -16,12 +16,6 @@ internal sealed class HomeAssistantSensorReader(
     IOptionsMonitor<HomeAssistantOptions> options,
     IEnumerable<ISensorEntityMap> maps) : ISensorReader
 {
-    /// <summary>
-    /// From this many distinct sensors upwards, one <c>GET /api/states</c> (all entities)
-    /// is cheaper than one request per sensor.
-    /// </summary>
-    internal const int BulkThreshold = 4;
-
     public async Task<SensorReading> GetAsync(SensorId id, CancellationToken cancellationToken = default)
     {
         var entityId = await ResolveEntityIdAsync(id, cancellationToken);
@@ -52,10 +46,7 @@ internal sealed class HomeAssistantSensorReader(
         var entityIds = await ResolveEntityIdsAsync(idList, cancellationToken);
         var requested = idList.Select(id => (Id: id, EntityId: entityIds[id])).ToList();
 
-        var distinctEntities = requested.Select(r => r.EntityId).Distinct(StringComparer.Ordinal).ToList();
-        var states = distinctEntities.Count >= BulkThreshold
-            ? await FetchBulkAsync(cancellationToken)
-            : await FetchIndividuallyAsync(distinctEntities, cancellationToken);
+        var states = await client.GetStatesAsync(requested.Select(r => r.EntityId).ToList(), cancellationToken);
 
         return requested
             .Select(r => states.TryGetValue(r.EntityId, out var state)
@@ -120,36 +111,6 @@ internal sealed class HomeAssistantSensorReader(
         {
             return Throw.ForSensor<T>(ex, id);
         }
-    }
-
-    private async Task<Dictionary<string, HaState>> FetchBulkAsync(CancellationToken cancellationToken)
-    {
-        var all = await client.GetStatesAsync(cancellationToken);
-        var byEntity = new Dictionary<string, HaState>(all.Count, StringComparer.Ordinal);
-        foreach (var state in all)
-        {
-            byEntity.TryAdd(state.EntityId, state);
-        }
-
-        return byEntity;
-    }
-
-    private async Task<Dictionary<string, HaState>> FetchIndividuallyAsync(
-        IReadOnlyList<string> entityIds,
-        CancellationToken cancellationToken)
-    {
-        var states = await Task.WhenAll(entityIds.Select(e => client.GetStateAsync(e, cancellationToken)));
-
-        var byEntity = new Dictionary<string, HaState>(StringComparer.Ordinal);
-        for (var i = 0; i < entityIds.Count; i++)
-        {
-            if (states[i] is { } state)
-            {
-                byEntity[entityIds[i]] = state;
-            }
-        }
-
-        return byEntity;
     }
 
     private async Task<string> ResolveEntityIdAsync(SensorId id, CancellationToken cancellationToken) =>

@@ -1,5 +1,6 @@
 global:
-  scrape_interval: 5s
+  # Matches the apps' metric export interval (OTEL_METRIC_EXPORT_INTERVAL in docker-compose.yml).
+  scrape_interval: 30s
 
 scrape_configs:
   # The api and worker push metrics to the collector over OTLP; the collector serves them here.

@@ -7,6 +7,9 @@ datasources:
     access: proxy
     url: http://prometheus:9090
     isDefault: true
+    jsonData:
+      # The scrape interval, so $__rate_interval spans enough samples.
+      timeInterval: 30s
 
   - name: Tempo
     uid: tempo

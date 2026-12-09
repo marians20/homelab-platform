@@ -19,12 +19,8 @@ internal sealed class HomeAssistantSwitchController(HomeAssistantClient client) 
             return new Dictionary<string, SwitchState>();
         }
 
-        var wanted = entityIds.ToHashSet(StringComparer.Ordinal);
-        var states = await client.GetStatesAsync(cancellationToken);
-        return states
-            .Where(s => wanted.Contains(s.EntityId))
-            .GroupBy(s => s.EntityId, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => ToSwitchState(g.First()), StringComparer.Ordinal);
+        var states = await client.GetStatesAsync(entityIds, cancellationToken);
+        return states.ToDictionary(s => s.Key, s => ToSwitchState(s.Value), StringComparer.Ordinal);
     }
 
     /// <inheritdoc />

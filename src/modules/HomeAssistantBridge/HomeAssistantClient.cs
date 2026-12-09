@@ -20,6 +20,13 @@ namespace HomeAssistantBridge;
 internal sealed class HomeAssistantClient(HttpClient http)
 {
     /// <summary>
+    /// From this many entities upwards, one <c>GET /api/states</c> (every entity, about 0.5 KB each) is read instead of
+    /// one request per entity. With a couple of hundred entities the full list is about 100 KB, so reading a few
+    /// entities one by one, in parallel, is far cheaper.
+    /// </summary>
+    internal const int BulkThreshold = 16;
+
+    /// <summary>
     /// Calls <c>GET /api/</c>. Returns normally when the API is up and the token is accepted.
     /// </summary>
     public async Task PingAsync(CancellationToken cancellationToken = default)
@@ -51,6 +58,45 @@ internal sealed class HomeAssistantClient(HttpClient http)
     public async Task<IReadOnlyList<HaState>> GetStatesAsync(CancellationToken cancellationToken = default) =>
         await SendAsync("api/states", HaJsonContext.Default.ListHaState, cancellationToken)
             ?? Throw.StatesEndpointMissing<List<HaState>>();
+
+    /// <summary>
+    /// Reads the states of <paramref name="entityIds"/>: one <c>GET /api/states/{entityId}</c> each, in parallel, or a
+    /// single <c>GET /api/states</c> from <see cref="BulkThreshold"/> entities upwards.
+    /// </summary>
+    /// <param name="entityIds">The entities to read; duplicates are read once.</param>
+    /// <param name="cancellationToken">Cancels the calls.</param>
+    /// <returns>The state of each entity Home Assistant knows; unknown entities are left out.</returns>
+    public async Task<Dictionary<string, HaState>> GetStatesAsync(
+        IReadOnlyCollection<string> entityIds,
+        CancellationToken cancellationToken = default)
+    {
+        var wanted = entityIds.Distinct(StringComparer.Ordinal).ToList();
+        var byEntity = new Dictionary<string, HaState>(wanted.Count, StringComparer.Ordinal);
+        if (wanted.Count >= BulkThreshold)
+        {
+            var set = wanted.ToHashSet(StringComparer.Ordinal);
+            foreach (var state in await GetStatesAsync(cancellationToken))
+            {
+                if (set.Contains(state.EntityId))
+                {
+                    byEntity.TryAdd(state.EntityId, state);
+                }
+            }
+
+            return byEntity;
+        }
+
+        var states = await Task.WhenAll(wanted.Select(e => GetStateAsync(e, cancellationToken)));
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            if (states[i] is { } state)
+            {
+                byEntity[wanted[i]] = state;
+            }
+        }
+
+        return byEntity;
+    }
 
     /// <summary>
     /// Calls <c>GET /api/history/period/{from}?filter_entity_id={entityId}&amp;end_time={to}</c> with

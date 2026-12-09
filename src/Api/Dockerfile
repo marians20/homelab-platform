@@ -14,6 +14,7 @@ COPY modules/Actuators/Actuators.csproj modules/Actuators/
 COPY modules/Heating/Heating.csproj modules/Heating/
 COPY Persistence/Persistence.csproj Persistence/
 COPY libs/ConfigurationPlaceholders/ConfigurationPlaceholders.csproj libs/ConfigurationPlaceholders/
+COPY libs/ErrorReporting/ErrorReporting.csproj libs/ErrorReporting/
 COPY libs/LoggingAndTelemetry/LoggingAndTelemetry.csproj libs/LoggingAndTelemetry/
 COPY libs/Messaging.Sensors/Messaging.Sensors.csproj libs/Messaging.Sensors/
 COPY libs/RabbitMqAdapter/RabbitMqAdapter.csproj libs/RabbitMqAdapter/

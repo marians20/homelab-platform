@@ -160,8 +160,9 @@ IReadOnlyList<SensorReading> readings = await sensors.GetManyAsync(
 ```
 
 - Results are in the order requested; a sensor listed twice is fetched once.
-- Fewer than 4 distinct sensors: one request per sensor, in parallel. 4 or more: a single
-  `GET /api/states` returning every entity, filtered locally.
+- Fewer than 16 distinct sensors: one request per sensor, in parallel. 16 or more: a single
+  `GET /api/states` returning every entity, filtered locally. One state is about 0.5 KB; the full list is every
+  entity in Home Assistant (about 100 KB for 200 entities), so a few sensors are far cheaper one by one.
 - If any sensor is unmapped or missing in Home Assistant, the **whole call fails** (no partial results).
 
 ### History
@@ -249,7 +250,7 @@ Cancelling the `CancellationToken` throws the usual `OperationCanceledException`
 `ISwitchController` reads and sets `switch.*` entities (relays, plugs):
 
 ```csharp
-var states = await switches.GetStatesAsync(["switch.centrala"], ct);   // one GET /api/states
+var states = await switches.GetStatesAsync(["switch.centrala"], ct);   // GET /api/states/switch.centrala
 var now = await switches.SetAsync("switch.centrala", on: true, ct);    // POST /api/services/switch/turn_on
 ```
 
@@ -390,8 +391,8 @@ instance (look for `TODO` in the test files) to pin the real format.
 | Call | Endpoint |
 |---|---|
 | Health check | `GET /api/` |
-| `GetAsync`, `GetManyAsync` (< 4 sensors) | `GET /api/states/{entity_id}` |
-| `GetManyAsync` (≥ 4 sensors) | `GET /api/states` |
+| `GetAsync`, `GetManyAsync` and `ISwitchController.GetStatesAsync` (< 16 entities) | `GET /api/states/{entity_id}` |
+| `GetManyAsync` and `ISwitchController.GetStatesAsync` (≥ 16 entities) | `GET /api/states` |
 | `GetHistoryAsync`, a sensor's first plausibility reference | `GET /api/history/period/{from}?filter_entity_id=…&end_time=…&minimal_response&no_attributes` |
 | Re-reading a suspect sensor | `POST /api/services/homeassistant/update_entity` |
 | `ISwitchController.SetAsync` | `POST /api/services/switch/turn_on` / `turn_off` |
