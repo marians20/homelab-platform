@@ -1,3 +1,4 @@
+using ErrorReporting;
 using HomeAssistantBridge.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Persistence.Entities;
@@ -103,10 +104,11 @@ public sealed class ActuatorCatalogTests(PostgresFixture postgres) : IClassFixtu
     {
         await using var services = await CreateAsync();
 
-        var ex = await Assert.ThrowsAsync<ActuatorNotFoundException>(() => Catalog(services).SwitchAsync("attic-heater", on: true));
-        await Assert.ThrowsAsync<ActuatorNotFoundException>(() => Catalog(services).SetKindAsync("attic-heater", ActuatorKind.Boiler));
+        var ex = await Assert.ThrowsAsync<NotFoundException>(() => Catalog(services).SwitchAsync("attic-heater", on: true));
+        await Assert.ThrowsAsync<NotFoundException>(() => Catalog(services).SetKindAsync("attic-heater", ActuatorKind.Boiler));
 
-        Assert.Equal("attic-heater", ex.Id);
+        Assert.Equal(Errors.Error.ActuatorNotFound.Code, ex.Code);
+        Assert.Contains("attic-heater", ex.Message);
         Assert.Empty(_switches.Sets);
     }
 

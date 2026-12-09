@@ -1,3 +1,5 @@
+using ErrorReporting;
+
 namespace HomeAssistantBridge.Abstractions;
 
 public enum SensorReadFailure
@@ -19,14 +21,16 @@ public enum SensorReadFailure
 }
 
 /// <summary>The single exception type the sensor port surfaces to callers.</summary>
-public sealed class SensorReadException : Exception
+/// <remarks><see cref="CodedException.Code"/> says which error it is; <see cref="Failure"/> says what kind, e.g. whether to retry.</remarks>
+public sealed class SensorReadException : CodedException
 {
     public SensorReadException(
         SensorReadFailure failure,
+        string code,
         string message,
         SensorId? sensorId = null,
         Exception? innerException = null)
-        : base(message, innerException)
+        : base(code, message, innerException)
     {
         Failure = failure;
         SensorId = sensorId;

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using HomeAssistantBridge.Abstractions;
 using HomeAssistantBridge.Dtos;
+using HomeAssistantBridge.Errors;
 
 namespace HomeAssistantBridge;
 
@@ -30,8 +31,7 @@ internal static class HaStateMapper
     public static HistoryPoint ToHistoryPoint(HaHistoryEntry entry)
     {
         var timestamp = entry.LastChanged ?? entry.LastUpdated
-            ?? throw new SensorReadException(
-                SensorReadFailure.InvalidResponse, "Home Assistant history entry has no timestamp.");
+            ?? Throw.HistoryEntryWithoutTimestamp<DateTimeOffset>();
 
         var status = ToStatus(entry.State);
         var raw = status == SensorStatus.Ok ? entry.State : null;

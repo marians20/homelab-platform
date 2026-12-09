@@ -12,14 +12,14 @@ public interface IHeatingZones
     /// <param name="id">The zone's id.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The zone.</returns>
-    /// <exception cref="HeatingNotFoundException">No zone has that id.</exception>
+    /// <exception cref="ErrorReporting.NotFoundException">No zone has that id.</exception>
     Task<ZoneInfo> GetAsync(int id, CancellationToken cancellationToken = default);
 
     /// <summary>Adds a zone, with an empty program.</summary>
     /// <param name="zone">What the zone is.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The new zone.</returns>
-    /// <exception cref="HeatingValidationException">The name is taken, a sensor is unknown or a temperature is out of range.</exception>
+    /// <exception cref="ErrorReporting.ValidationException">The name is taken, a sensor is unknown or a temperature is out of range.</exception>
     Task<ZoneInfo> CreateAsync(ZoneDefinition zone, CancellationToken cancellationToken = default);
 
     /// <summary>Changes a zone's name, minimum, sensors and level temperatures. Its program and override are kept.</summary>
@@ -27,15 +27,15 @@ public interface IHeatingZones
     /// <param name="zone">What the zone is now.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The zone.</returns>
-    /// <exception cref="HeatingNotFoundException">No zone has that id.</exception>
-    /// <exception cref="HeatingValidationException">The name is taken, a sensor is unknown or a temperature is out of range.</exception>
+    /// <exception cref="ErrorReporting.NotFoundException">No zone has that id.</exception>
+    /// <exception cref="ErrorReporting.ValidationException">The name is taken, a sensor is unknown or a temperature is out of range.</exception>
     Task<ZoneInfo> UpdateAsync(int id, ZoneDefinition zone, CancellationToken cancellationToken = default);
 
     /// <summary>Deletes a zone, with its program, override and the holidays set for it alone.</summary>
     /// <param name="id">The zone's id.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>A task that completes when it is deleted.</returns>
-    /// <exception cref="HeatingNotFoundException">No zone has that id.</exception>
+    /// <exception cref="ErrorReporting.NotFoundException">No zone has that id.</exception>
     Task DeleteAsync(int id, CancellationToken cancellationToken = default);
 
     /// <summary>Replaces a zone's weekly program.</summary>
@@ -43,8 +43,8 @@ public interface IHeatingZones
     /// <param name="program">The switching points; empty to clear the program.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The zone.</returns>
-    /// <exception cref="HeatingNotFoundException">No zone has that id.</exception>
-    /// <exception cref="HeatingValidationException">A point has no days, or two points switch on the same day at the same time.</exception>
+    /// <exception cref="ErrorReporting.NotFoundException">No zone has that id.</exception>
+    /// <exception cref="ErrorReporting.ValidationException">A point has no days, or two points switch on the same day at the same time.</exception>
     Task<ZoneInfo> SetProgramAsync(int id, IReadOnlyList<SwitchPointInfo> program, CancellationToken cancellationToken = default);
 
     /// <summary>Holds a zone at a temperature until a given time, in place of any running hold or boost.</summary>
@@ -52,8 +52,8 @@ public interface IHeatingZones
     /// <param name="hold">The temperature and the end.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The zone.</returns>
-    /// <exception cref="HeatingNotFoundException">No zone has that id.</exception>
-    /// <exception cref="HeatingValidationException">The end is not in the future.</exception>
+    /// <exception cref="ErrorReporting.NotFoundException">No zone has that id.</exception>
+    /// <exception cref="ErrorReporting.ValidationException">The end is not in the future.</exception>
     Task<ZoneInfo> HoldAsync(int id, HoldRequest hold, CancellationToken cancellationToken = default);
 
     /// <summary>Heats a zone for a while, in place of any running hold or boost.</summary>
@@ -61,13 +61,13 @@ public interface IHeatingZones
     /// <param name="boost">How long.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The zone.</returns>
-    /// <exception cref="HeatingNotFoundException">No zone has that id.</exception>
+    /// <exception cref="ErrorReporting.NotFoundException">No zone has that id.</exception>
     Task<ZoneInfo> BoostAsync(int id, BoostRequest boost, CancellationToken cancellationToken = default);
 
     /// <summary>Ends a zone's hold or boost, if it has one; the schedule takes over again.</summary>
     /// <param name="id">The zone's id.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The zone.</returns>
-    /// <exception cref="HeatingNotFoundException">No zone has that id.</exception>
+    /// <exception cref="ErrorReporting.NotFoundException">No zone has that id.</exception>
     Task<ZoneInfo> ClearOverrideAsync(int id, CancellationToken cancellationToken = default);
 }

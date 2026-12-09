@@ -146,6 +146,7 @@ public sealed class HomeAssistantClientTests
         var ex = await Assert.ThrowsAsync<SensorReadException>(() => client.PingAsync());
 
         Assert.Equal(SensorReadFailure.Unauthorized, ex.Failure);
+        Assert.Equal(Errors.Error.TokenRejected.Code, ex.Code);
     }
 
     private static (HomeAssistantClient Client, FakeHttpMessageHandler Handler) Create(

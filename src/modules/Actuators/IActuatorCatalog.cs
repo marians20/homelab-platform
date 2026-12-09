@@ -27,7 +27,7 @@ public interface IActuatorCatalog
     /// <param name="kind">What it drives; <c>null</c> to clear it.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The actuator, with its current state.</returns>
-    /// <exception cref="ActuatorNotFoundException">No actuator has that id.</exception>
+    /// <exception cref="ErrorReporting.NotFoundException">No actuator has that id.</exception>
     Task<ActuatorInfo> SetKindAsync(string id, ActuatorKind? kind, CancellationToken cancellationToken = default);
 
     /// <summary>Turns an actuator on or off.</summary>
@@ -35,7 +35,7 @@ public interface IActuatorCatalog
     /// <param name="on"><c>true</c> to turn it on, <c>false</c> to turn it off.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The actuator with the state Home Assistant reports right after the call.</returns>
-    /// <exception cref="ActuatorNotFoundException">No actuator has that id.</exception>
+    /// <exception cref="ErrorReporting.NotFoundException">No actuator has that id.</exception>
     /// <exception cref="HomeAssistantBridge.Abstractions.SensorReadException">The switch could not be set.</exception>
     Task<ActuatorInfo> SwitchAsync(string id, bool on, CancellationToken cancellationToken = default);
 }

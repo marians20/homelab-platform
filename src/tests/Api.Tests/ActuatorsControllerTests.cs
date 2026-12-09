@@ -89,5 +89,7 @@ public sealed class ActuatorsControllerTests
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("ACT-0001", json.RootElement.GetProperty("code").GetString());
     }
 }

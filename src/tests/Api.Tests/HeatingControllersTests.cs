@@ -68,6 +68,7 @@ public sealed class HeatingControllersTests
         Assert.Equal(HttpStatusCode.NotFound, holiday.StatusCode);
         using var json = JsonDocument.Parse(await zone.Content.ReadAsStringAsync());
         Assert.Equal("There is no heating zone 404.", json.RootElement.GetProperty("detail").GetString());
+        Assert.Equal("HEAT-0001", json.RootElement.GetProperty("code").GetString());
     }
 
     [Fact]

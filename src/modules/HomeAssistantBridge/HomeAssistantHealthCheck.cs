@@ -37,7 +37,7 @@ internal sealed class HomeAssistantHealthCheck(HomeAssistantClient client) : IHe
         }
         catch (SensorReadException ex)
         {
-            var data = new Dictionary<string, object> { ["failure"] = ex.Failure.ToString() };
+            var data = new Dictionary<string, object> { ["failure"] = ex.Failure.ToString(), ["code"] = ex.Code };
             return new HealthCheckResult(context.Registration.FailureStatus, ex.Message, ex, data);
         }
     }

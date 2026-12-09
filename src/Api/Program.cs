@@ -35,9 +35,7 @@ builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy
     .AllowAnyHeader()
     .AllowAnyMethod()
     .AllowCredentials()));
-builder.Services.AddExceptionHandler<SensorReadExceptionHandler>();
-builder.Services.AddExceptionHandler<ActuatorNotFoundExceptionHandler>();
-builder.Services.AddExceptionHandler<HeatingExceptionHandler>();
+builder.Services.AddExceptionHandler<CodedExceptionHandler>();
 builder.Services.AddHomeAssistantBridge();
 builder.Services.AddPersistence(builder.Configuration);
 builder.Services.AddSensorCatalog();

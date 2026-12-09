@@ -104,7 +104,8 @@ everything above: levels, zones, weekly programs, holidays and the controller's 
 
 Temperatures are 5–30 °C. A change that makes no sense, such as a duplicate zone name, an unknown sensor, two
 switching points on the same day and time, or a holiday that ends before it starts, answers 400 with the reason. An
-unknown zone or holiday answers 404.
+unknown zone or holiday answers 404. Each answer carries the error's `code` (`HEAT-0001`…, listed in
+`Errors/Error.cs`).
 
 ## Export and import
 

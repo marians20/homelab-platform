@@ -1,5 +1,6 @@
 using HomeAssistantBridge.Abstractions;
 using HomeAssistantBridge.Dtos;
+using HomeAssistantBridge.Errors;
 
 namespace HomeAssistantBridge;
 
@@ -36,7 +37,7 @@ internal sealed class HomeAssistantSwitchController(HomeAssistantClient client) 
 
         // The service answers 200 even for an entity it does not know, so check first.
         _ = await client.GetStateAsync(entityId, cancellationToken)
-            ?? throw new SensorReadException(SensorReadFailure.NotFound, $"Home Assistant does not know '{entityId}'.");
+            ?? Throw.SwitchNotFound<HaState>(entityId);
 
         var changed = await client.CallServiceAsync(Domain, on ? "turn_on" : "turn_off", entityId, cancellationToken);
         var state = changed.FirstOrDefault(s => s.EntityId == entityId)

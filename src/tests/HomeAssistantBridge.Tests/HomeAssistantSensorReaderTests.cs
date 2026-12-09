@@ -68,6 +68,7 @@ public sealed class HomeAssistantSensorReaderTests
         var ex = await Assert.ThrowsAsync<SensorReadException>(() => reader.GetAsync("attic.temperature"));
 
         Assert.Equal(SensorReadFailure.NotConfigured, ex.Failure);
+        Assert.Equal(Errors.Error.SensorNotMapped.Code, ex.Code);
         Assert.Equal(new SensorId("attic.temperature"), ex.SensorId);
         Assert.Empty(handler.Requests);
     }

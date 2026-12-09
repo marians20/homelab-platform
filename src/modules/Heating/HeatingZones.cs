@@ -1,3 +1,4 @@
+using Heating.Errors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Persistence;
@@ -68,7 +69,7 @@ internal sealed class HeatingZones(
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         if (await db.HeatingZones.Where(z => z.Id == id).ExecuteDeleteAsync(cancellationToken) == 0)
         {
-            throw new HeatingNotFoundException("heating zone", id);
+            Throw.ZoneNotFound(id);
         }
 
         logger.ZoneDeleted(id);
@@ -95,7 +96,7 @@ internal sealed class HeatingZones(
         HeatingQueries.CheckTemperature(hold.Temperature, "A hold");
         if (hold.Until <= time.GetUtcNow())
         {
-            throw new HeatingValidationException("A hold must end in the future.");
+            Throw.HoldInThePast();
         }
 
         return SetOverrideAsync(id, HeatingOverrideKind.Hold, hold.Temperature, hold.Until.ToUniversalTime(), cancellationToken);
@@ -125,7 +126,7 @@ internal sealed class HeatingZones(
     {
         if (program.Any(p => p.Days.Count == 0))
         {
-            throw new HeatingValidationException("Every switching point needs at least one day.");
+            Throw.SwitchPointWithoutDays();
         }
 
         var clash = program
@@ -134,7 +135,7 @@ internal sealed class HeatingZones(
             .FirstOrDefault(g => g.Count() > 1);
         if (clash is not null)
         {
-            throw new HeatingValidationException($"Two switching points are set for {clash.Key.Day} at {clash.Key.Time:HH\\:mm}.");
+            Throw.SwitchPointClash(clash.Key.Day, clash.Key.Time);
         }
     }
 
@@ -167,7 +168,7 @@ internal sealed class HeatingZones(
 
     private static async Task<HeatingZone> FindAsync(HomelabDbContext db, int id, CancellationToken cancellationToken) =>
         await db.ZonesWithSchedule().SingleOrDefaultAsync(z => z.Id == id, cancellationToken)
-            ?? throw new HeatingNotFoundException("heating zone", id);
+            ?? Throw.ZoneNotFound<HeatingZone>(id);
 
     /// <summary>Checks <paramref name="zone"/> and copies it onto <paramref name="row"/>.</summary>
     private static async Task ApplyAsync(HomelabDbContext db, HeatingZone row, ZoneDefinition zone, CancellationToken cancellationToken)
@@ -187,7 +188,7 @@ internal sealed class HeatingZones(
             .FirstOrDefaultAsync(cancellationToken);
         if (taken is not null)
         {
-            throw new HeatingValidationException($"There is already a zone named '{taken}'.");
+            Throw.ZoneNameTaken(taken);
         }
 
         var sensorIds = (zone.SensorIds ?? []).Distinct(StringComparer.Ordinal).ToList();
@@ -195,7 +196,7 @@ internal sealed class HeatingZones(
         var unknown = sensorIds.Except(sensors.Select(s => s.LogicalId), StringComparer.Ordinal).ToList();
         if (unknown.Count > 0)
         {
-            throw new HeatingValidationException($"Unknown sensors: {string.Join(", ", unknown)}.");
+            Throw.UnknownSensors(unknown);
         }
 
         row.Name = name;

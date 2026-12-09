@@ -1,3 +1,4 @@
+using ErrorReporting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Persistence;
@@ -95,7 +96,7 @@ public sealed class SettingsTransferTests(PostgresFixture postgres) : IClassFixt
 
         foreach (var file in bad)
         {
-            await Assert.ThrowsAsync<HeatingValidationException>(() => transfer.ImportAsync(file));
+            await Assert.ThrowsAsync<ValidationException>(() => transfer.ImportAsync(file));
         }
 
         Assert.Equivalent(before with { ExportedAt = default }, (await transfer.ExportAsync()) with { ExportedAt = default }, strict: true);

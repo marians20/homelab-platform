@@ -4,6 +4,7 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using HomeAssistantBridge.Abstractions;
+using HomeAssistantBridge.Errors;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -55,26 +56,20 @@ internal sealed class HomeAssistantWebSocketClient(
             var result = await ExecuteAsync(session, type, timeout.Token);
 
             return result.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
-                ? throw new SensorReadException(
-                    SensorReadFailure.InvalidResponse, $"Home Assistant returned an empty result for '{type}'.")
+                ? Throw.EmptyCommandResult<T>(type)
                 : result.Deserialize(resultTypeInfo)!;
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new SensorReadException(
-                SensorReadFailure.Transient,
-                $"Home Assistant WebSocket command '{type}' timed out after {options.Value.TimeoutSeconds}s.",
-                innerException: ex);
+            return Throw.CommandTimedOut<T>(type, options.Value.TimeoutSeconds, ex);
         }
         catch (WebSocketException ex)
         {
-            throw new SensorReadException(
-                SensorReadFailure.Transient, $"Home Assistant WebSocket connection failed: {ex.Message}", innerException: ex);
+            return Throw.WebSocketFailed<T>(ex);
         }
         catch (JsonException ex)
         {
-            throw new SensorReadException(
-                SensorReadFailure.InvalidResponse, $"Home Assistant returned malformed JSON for '{type}'.", innerException: ex);
+            return Throw.MalformedJson<T>(type, ex);
         }
     }
 
@@ -103,8 +98,7 @@ internal sealed class HomeAssistantWebSocketClient(
     private static async Task<JsonDocument> ReceiveHandshakeAsync(IWebSocketConnection connection, CancellationToken cancellationToken)
     {
         var message = await connection.ReceiveAsync(cancellationToken)
-            ?? throw new SensorReadException(
-                SensorReadFailure.Transient, "Home Assistant closed the WebSocket connection during authentication.");
+            ?? Throw.ClosedDuringAuthentication<string>();
         return JsonDocument.Parse(message);
     }
 
@@ -113,9 +107,7 @@ internal sealed class HomeAssistantWebSocketClient(
         var actual = GetString(message.RootElement, "type");
         if (actual != expected)
         {
-            throw new SensorReadException(
-                SensorReadFailure.InvalidResponse,
-                $"Unexpected Home Assistant WebSocket message '{actual}' during authentication (expected '{expected}').");
+            Throw.UnexpectedHandshake(actual, expected);
         }
     }
 
@@ -136,12 +128,7 @@ internal sealed class HomeAssistantWebSocketClient(
             _ => SensorReadFailure.InvalidResponse,
         };
 
-        var hint = failure == SensorReadFailure.Unauthorized
-            ? " Some commands (such as the registries) may require the token of an admin user."
-            : string.Empty;
-
-        return new SensorReadException(
-            failure, $"Home Assistant refused '{type}': {code ?? "error"} - {message ?? "no message"}.{hint}");
+        return Throw.CommandRefusedFailure(failure, type, code ?? "error", message ?? "no message");
     }
 
     private static string? GetString(JsonElement element, string property) =>
@@ -180,8 +167,7 @@ internal sealed class HomeAssistantWebSocketClient(
             if (session.IsClosed)
             {
                 session.Pending.TryRemove(id, out _);
-                throw new SensorReadException(
-                    SensorReadFailure.Transient, "Home Assistant WebSocket connection closed; retry the command.");
+                Throw.ConnectionClosedRetry();
             }
 
             try
@@ -276,9 +262,7 @@ internal sealed class HomeAssistantWebSocketClient(
             case "auth_ok":
                 return GetString(reply.RootElement, "ha_version");
             case "auth_invalid":
-                throw new SensorReadException(
-                    SensorReadFailure.Unauthorized,
-                    $"Home Assistant rejected the access token over WebSocket: {GetString(reply.RootElement, "message") ?? "invalid token"}. Check HomeAssistant:Token.");
+                return Throw.WebSocketTokenRejected<string?>(GetString(reply.RootElement, "message") ?? "invalid token");
             default:
                 ExpectType(reply, "auth_ok");
                 return null;
@@ -295,8 +279,7 @@ internal sealed class HomeAssistantWebSocketClient(
                 var message = await session.Connection.ReceiveAsync(stopToken);
                 if (message is null)
                 {
-                    failure = new SensorReadException(
-                        SensorReadFailure.Transient, "Home Assistant closed the WebSocket connection.");
+                    failure = Throw.ConnectionClosedFailure();
                     break;
                 }
 
@@ -305,12 +288,11 @@ internal sealed class HomeAssistantWebSocketClient(
         }
         catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
         {
-            failure = new SensorReadException(SensorReadFailure.Transient, "The Home Assistant WebSocket client was stopped.");
+            failure = Throw.ClientStoppedFailure();
         }
         catch (Exception ex)
         {
-            failure = new SensorReadException(
-                SensorReadFailure.Transient, $"Home Assistant WebSocket connection lost: {ex.Message}", innerException: ex);
+            failure = Throw.ConnectionLostFailure(ex);
         }
 
         // Let the next command reconnect, and fail everything still waiting on this connection.

@@ -158,7 +158,7 @@ public sealed class HeatingControllerTests : IClassFixture<PostgresFixture>
     {
         await using var services = await CreateAsync(enabled: true, "living-room");
         await ComfortZoneAsync(services, "Living Room", ["living-room"], lead: true);
-        _sensors.Failure = new SensorReadException(SensorReadFailure.Transient, "Home Assistant is down.");
+        _sensors.Failure = new SensorReadException(SensorReadFailure.Transient, "HA-0009", "Home Assistant is down.");
 
         await Assert.ThrowsAsync<SensorReadException>(() => Controller(services).RunAsync());
 

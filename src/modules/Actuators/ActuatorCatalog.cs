@@ -1,3 +1,4 @@
+using Actuators.Errors;
 using HomeAssistantBridge.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -86,7 +87,7 @@ internal sealed class ActuatorCatalog(
         await using (var db = await dbFactory.CreateDbContextAsync(cancellationToken))
         {
             actuator = await db.Actuators.SingleOrDefaultAsync(a => a.LogicalId == id, cancellationToken)
-                ?? throw new ActuatorNotFoundException(id);
+                ?? Throw.ActuatorNotFound<Actuator>(id);
             actuator.Kind = kind;
             await db.SaveChangesAsync(cancellationToken);
         }
@@ -132,7 +133,7 @@ internal sealed class ActuatorCatalog(
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         return await db.Actuators.AsNoTracking().SingleOrDefaultAsync(a => a.LogicalId == id, cancellationToken)
-            ?? throw new ActuatorNotFoundException(id);
+            ?? Throw.ActuatorNotFound<Actuator>(id);
     }
 
     private async Task<ActuatorInfo> WithStateAsync(Actuator actuator, CancellationToken cancellationToken)

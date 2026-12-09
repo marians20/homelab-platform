@@ -1,3 +1,4 @@
+using Heating.Errors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Persistence;
@@ -40,7 +41,7 @@ internal sealed class HeatingHolidays(
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var row = await db.HeatingHolidays.SingleOrDefaultAsync(h => h.Id == id, cancellationToken)
-            ?? throw new HeatingNotFoundException("holiday", id);
+            ?? Throw.HolidayNotFound<HeatingHoliday>(id);
         await ApplyAsync(db, row, holiday, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
@@ -54,7 +55,7 @@ internal sealed class HeatingHolidays(
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         if (await db.HeatingHolidays.Where(h => h.Id == id).ExecuteDeleteAsync(cancellationToken) == 0)
         {
-            throw new HeatingNotFoundException("holiday", id);
+            Throw.HolidayNotFound(id);
         }
 
         logger.HolidayDeleted(id);
@@ -66,12 +67,12 @@ internal sealed class HeatingHolidays(
     {
         if (holiday.End <= holiday.Start)
         {
-            throw new HeatingValidationException("A holiday must end after it starts.");
+            Throw.HolidayEndsBeforeStart();
         }
 
         if (holiday.ZoneId is { } zoneId && !await db.HeatingZones.AnyAsync(z => z.Id == zoneId, cancellationToken))
         {
-            throw new HeatingValidationException($"There is no heating zone {zoneId}.");
+            Throw.HolidayZoneNotFound(zoneId);
         }
 
         // Postgres keeps instants in UTC, and Npgsql refuses to write any other offset.

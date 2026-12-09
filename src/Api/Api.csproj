@@ -21,6 +21,7 @@
     <ProjectReference Include="..\modules\Heating\Heating.csproj" />
     <ProjectReference Include="..\modules\SensorCatalog\SensorCatalog.csproj" />
     <ProjectReference Include="..\libs\ConfigurationPlaceholders\ConfigurationPlaceholders.csproj" />
+    <ProjectReference Include="..\libs\ErrorReporting\ErrorReporting.csproj" />
     <ProjectReference Include="..\libs\LoggingAndTelemetry\LoggingAndTelemetry.csproj" />
     <ProjectReference Include="..\libs\Messaging.Sensors\Messaging.Sensors.csproj" />
     <ProjectReference Include="..\libs\RabbitMqAdapter.Reliability\RabbitMqAdapter.Reliability.csproj" />

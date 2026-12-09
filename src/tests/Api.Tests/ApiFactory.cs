@@ -1,4 +1,5 @@
 using Actuators;
+using ErrorReporting;
 using Heating;
 using HomeAssistantBridge.Abstractions;
 using Microsoft.AspNetCore.Hosting;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Persistence.Entities;
 using SensorCatalog;
+using ActuatorError = Actuators.Errors.Error;
 
 namespace Api.Tests;
 
@@ -147,7 +149,7 @@ public sealed class FakeActuatorCatalog : IActuatorCatalog
         var index = Items.FindIndex(a => a.Id == id);
         if (index < 0)
         {
-            throw new ActuatorNotFoundException(id);
+            throw new NotFoundException(ActuatorError.ActuatorNotFound.Code, ActuatorError.ActuatorNotFound.Format(id));
         }
 
         Items[index] = change(Items[index]);
