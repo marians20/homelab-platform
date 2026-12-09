@@ -176,6 +176,49 @@ Tempo in `docker/tempo/tempo.yaml`, and Grafana's data sources and dashboards un
 To change the dashboard, edit it in Grafana, export its JSON and save it over
 `docker/grafana/dashboards/homelab-services.json`. UI edits are lost when Grafana restarts.
 
+### Checking traces in Tempo
+
+Tempo has no host port. Browse it through Grafana, where it is already a data source:
+
+1. Open http://localhost:3000 and sign in.
+2. Go to **Explore** and pick **Tempo** as the data source.
+3. Use **Search** to filter by service (`Api`, `Worker`), span name, duration or status, or **TraceQL** to write a
+   query. Click a trace id to see its spans, and a span to see its attributes (route, status code, the Home
+   Assistant URL called, the RabbitMQ routing key).
+
+| What | TraceQL |
+|---|---|
+| Everything from the Api | `{resource.service.name="Api"}` |
+| Everything from the Worker | `{resource.service.name="Worker"}` |
+| Sensor messages, Worker to Api | `{resource.service.name="Worker"} >> {resource.service.name="Api"}` |
+| Failed spans | `{status=error}` |
+| Slow Api requests | `{resource.service.name="Api" && kind=server && duration > 500ms}` |
+| Calls to Home Assistant | `{resource.service.name="Worker" && kind=client}` |
+
+**From a log line**: copy the `TraceId` of an event in Seq and paste it into the TraceQL box; a trace id opens that
+trace.
+
+**From the terminal**: run curl inside Tempo's network namespace.
+
+```shell
+# Recent traces from the Worker
+docker run --rm --network container:tempo curlimages/curl -s \
+  'localhost:3200/api/search?tags=service.name%3DWorker&limit=10'
+
+# One trace by id
+docker run --rm --network container:tempo curlimages/curl -s 'localhost:3200/api/v2/traces/<traceId>'
+```
+
+Traced: incoming Api requests, outgoing HTTP calls to Home Assistant, RabbitMQ publish and deliver. Database calls
+are not traced.
+
+If no traces appear:
+
+- From the IDE, the apps only send to the collector once `"OtlpEndpoint": "http://localhost:4317"` is in the
+  `Observability` section of `appsettings.Development.json`. In Docker it is already set.
+- Check the time range at the top right of Explore (it starts at the last hour).
+- Check the containers run: `docker compose ps otel-collector tempo`.
+
 ## Messaging
 
 The Worker publishes to the `sensors` exchange in RabbitMQ; the Api consumes from its own queues. See the
