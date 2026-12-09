@@ -5,6 +5,7 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Serilog;
+using Serilog.Sinks.OpenTelemetry;
 
 namespace LoggingAndTelemetry;
 
@@ -16,12 +17,14 @@ namespace LoggingAndTelemetry;
 public static class HostApplicationBuilderExtensions
 {
     /// <summary>
-    /// Replaces the default logging with Serilog, writing to the console and, when
-    /// <see cref="ObservabilityOptions.SeqUrl"/> is set, to Seq.
+    /// Replaces the default logging with Serilog, writing to the console and to one more place: the OTLP collector
+    /// when <see cref="ObservabilityOptions.OtlpEndpoint"/> is set (it forwards them to Seq and Loki), otherwise Seq
+    /// when <see cref="ObservabilityOptions.SeqUrl"/> is set.
     /// </summary>
     /// <remarks>
-    /// Log levels come from the standard <c>Serilog</c> section (<c>MinimumLevel</c>, <c>Override</c>).
-    /// The sinks are added here, so do not list them under <c>Serilog:WriteTo</c> as well.
+    /// Never both, so Seq does not get each event twice. Log levels come from the standard <c>Serilog</c> section
+    /// (<c>MinimumLevel</c>, <c>Override</c>). The sinks are added here, so do not list them under
+    /// <c>Serilog:WriteTo</c> as well.
     /// </remarks>
     /// <typeparam name="TBuilder">The host builder type, returned for chaining.</typeparam>
     /// <param name="builder">The host builder.</param>
@@ -40,7 +43,16 @@ public static class HostApplicationBuilderExtensions
                 .Enrich.WithProperty("Application", options.ServiceName)
                 .WriteTo.Console();
 
-            if (options.SeqUrl is not null)
+            if (options.OtlpEndpoint is not null)
+            {
+                logger.WriteTo.OpenTelemetry(otlp =>
+                {
+                    otlp.Endpoint = options.OtlpEndpoint.AbsoluteUri;
+                    otlp.Protocol = OtlpProtocol.Grpc;
+                    otlp.ResourceAttributes = new Dictionary<string, object> { ["service.name"] = options.ServiceName! };
+                });
+            }
+            else if (options.SeqUrl is not null)
             {
                 logger.WriteTo.Seq(options.SeqUrl.AbsoluteUri, apiKey: options.SeqApiKey);
             }

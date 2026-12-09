@@ -87,6 +87,7 @@ flowchart TB
         postgres[("postgres<br/>:5432")]
         rabbit[["rabbitmq<br/>:5672 / :15672"]]
         seq["seq<br/>logs :5341"]
+        loki["loki<br/>logs"]
         otel["otel-collector<br/>:4317 / :4318"]
         tempo["tempo<br/>traces"]
         prom["prometheus<br/>:9091"]
@@ -103,12 +104,13 @@ flowchart TB
     rabbit -- "consume api.* queues" --> api
     api --> ha
     worker --> ha
-    api -- logs --> seq
-    worker -- logs --> seq
     api -- OTLP --> otel
     worker -- OTLP --> otel
     otel --> tempo
     otel --> prom
+    otel --> loki
+    otel --> seq
+    grafana --> loki
     grafana --> tempo
     grafana --> prom
 ```
@@ -118,8 +120,9 @@ flowchart TB
   `Cors:AllowedOrigins`.
 - **Postgres** holds the catalogs and all heating data. Both hosts apply pending EF Core migrations at startup.
 - **RabbitMQ** carries sensor readings from the Worker to the Api. Nothing else goes through it today.
-- **Seq** receives logs; the **OpenTelemetry Collector** receives traces and metrics and fans them out to Tempo and
-  Prometheus; **Grafana** shows both.
+- The **OpenTelemetry Collector** receives logs, traces and metrics and fans them out: logs to **Loki** and **Seq**,
+  traces to **Tempo**, metrics to **Prometheus**. **Grafana** shows all three, with links between a log line and its
+  trace; Seq has the same logs, for searching by any property.
 
 ## Solution layout
 
@@ -317,7 +320,7 @@ Home Assistant; `HeatingController` only gathers inputs and applies the result.
 |---|---|---|
 | [ErrorReporting](../libs/ErrorReporting/README.md) | `ErrorDefinition` (code + message pattern), `CodedException`, `NotFoundException`, `ValidationException` | Every project that throws on purpose, and the Api's error handler |
 | [ConfigurationPlaceholders](../libs/ConfigurationPlaceholders/README.md) | `${ENV_VAR}` inside appsettings values, resolved at read time | Both hosts (`AddEnvironmentPlaceholders()`) |
-| [LoggingAndTelemetry](../libs/LoggingAndTelemetry/README.md) | `AddSerilogLogging()`, `AddMetrics()`, `AddTracing()`: Serilog to console + Seq, OpenTelemetry to OTLP and Prometheus | Both hosts |
+| [LoggingAndTelemetry](../libs/LoggingAndTelemetry/README.md) | `AddSerilogLogging()`, `AddMetrics()`, `AddTracing()`: Serilog to the console and to OTLP (or straight to Seq without a collector), OpenTelemetry to OTLP and Prometheus | Both hosts |
 | [RabbitMqAdapter](../libs/RabbitMqAdapter/README.md) | `IMessagePublisher`, `IMessageHandler<T>`, topic exchanges, durable queues with a DLQ each, trace propagation | Messaging.Sensors, Reliability, both hosts |
 | [RabbitMqAdapter.Reliability](../libs/RabbitMqAdapter.Reliability/README.md) | Consumer retries through a `.retry` queue, give up to the DLQ, consumer circuit breaker; publisher retries and circuit breaker | Both hosts |
 | [Messaging.Sensors](../libs/Messaging.Sensors/README.md) | `SensorReadingMessage`, `SensorStatusChangedMessage`, `SensorTopics` (exchange and routing keys), publish helpers | Worker (publishes), Api (consumes) |
@@ -682,7 +685,7 @@ flowchart LR
 
 | Signal | Path | Where to look |
 |---|---|---|
-| Logs | Serilog → console + Seq | Seq at `:5341`; every event has `Application`, `TraceId`, `SpanId` |
+| Logs | Serilog → OTLP → collector → Loki and Seq | Grafana → Explore → Loki, or Seq at `:5341`; events logged inside a request or message carry its trace id |
 | Traces | OpenTelemetry → OTLP → collector → Tempo | Grafana → Explore → Tempo |
 | Metrics | OpenTelemetry → OTLP → collector → Prometheus | Grafana dashboard **Homelab services**; in Development also `:9464` / `:9465/metrics` |
 

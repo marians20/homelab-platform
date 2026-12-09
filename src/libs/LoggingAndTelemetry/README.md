@@ -1,6 +1,6 @@
 # LoggingAndTelemetry
 
-Logging (Serilog: console + Seq), metrics (Prometheus + OTLP) and tracing (OTLP) for any host.
+Logging (Serilog: console, plus OTLP or Seq), metrics (Prometheus + OTLP) and tracing (OTLP) for any host.
 
 ```csharp
 using LoggingAndTelemetry;
@@ -37,8 +37,8 @@ Each call is independent: use only the ones you need.
 | Setting          | Default          | Effect                                                              |
 |------------------|------------------|---------------------------------------------------------------------|
 | `ServiceName`    | application name | Name in logs, metrics and traces; also your own `ActivitySource`/`Meter` name |
-| `SeqUrl`         | not set          | Logs go to Seq only when set                                         |
-| `OtlpEndpoint`   | not set          | Metrics and traces are exported over OTLP (gRPC) only when set       |
+| `SeqUrl`         | not set          | Logs go straight to Seq when set and `OtlpEndpoint` is not          |
+| `OtlpEndpoint`   | not set          | Logs, metrics and traces are exported over OTLP (gRPC) only when set. Logs then go only there, never to Seq as well |
 | `PrometheusPort` | `0` (off)        | Serves `http://*:{port}/metrics` on its own port                     |
 
 Log levels come from the standard `Serilog` section. The sinks are added in code, so don't also list them under

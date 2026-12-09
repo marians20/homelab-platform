@@ -14,7 +14,10 @@ public sealed class ObservabilityOptions
     /// </summary>
     public string? ServiceName { get; set; }
 
-    /// <summary>Gets or sets the Seq server, e.g. <c>http://localhost:5341</c>. Logs go to Seq only when set.</summary>
+    /// <summary>
+    /// Gets or sets the Seq server, e.g. <c>http://localhost:5341</c>. Logs go straight to Seq only when it is set and
+    /// <see cref="OtlpEndpoint"/> is not; otherwise the collector forwards them.
+    /// </summary>
     public Uri? SeqUrl { get; set; }
 
     /// <summary>Gets or sets the Seq API key, if the server requires one.</summary>
@@ -22,7 +25,7 @@ public sealed class ObservabilityOptions
 
     /// <summary>
     /// Gets or sets the OTLP collector, e.g. <c>http://localhost:4317</c> (gRPC).
-    /// Metrics and traces are exported over OTLP only when set.
+    /// Logs, metrics and traces are exported over OTLP only when set.
     /// </summary>
     public Uri? OtlpEndpoint { get; set; }
 

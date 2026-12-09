@@ -61,6 +61,8 @@ services:
     command: ["--config=/etc/otelcol/config.yaml"]
     depends_on:
       - tempo
+      - loki
+      - seq
     volumes:
       - ./docker/otel-collector/config.yaml:/etc/otelcol/config.yaml:ro
     ports:
@@ -76,6 +78,16 @@ services:
     volumes:
       - ./docker/tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
       - tempo-data:/var/tempo
+
+  loki:
+    image: grafana/loki:3.7.11
+    container_name: loki
+    logging: *logging
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./docker/loki/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki-data:/loki
 
   prometheus:
     image: prom/prometheus:latest
@@ -101,6 +113,7 @@ services:
     depends_on:
       - prometheus
       - tempo
+      - loki
     volumes:
       - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
@@ -132,7 +145,6 @@ services:
       RabbitMq__Host: rabbitmq
       RabbitMq__UserName: ${RABBITMQ_USER}
       RabbitMq__Password: ${RABBITMQ_PASSWORD}
-      Observability__SeqUrl: http://seq
       Observability__OtlpEndpoint: http://otel-collector:4317
       OTEL_METRIC_EXPORT_INTERVAL: 30000   # ms; the default is 60000. Prometheus scrapes every 30 s
     ports:
@@ -162,7 +174,6 @@ services:
       RabbitMq__Host: rabbitmq
       RabbitMq__UserName: ${RABBITMQ_USER}
       RabbitMq__Password: ${RABBITMQ_PASSWORD}
-      Observability__SeqUrl: http://seq
       Observability__OtlpEndpoint: http://otel-collector:4317
       OTEL_METRIC_EXPORT_INTERVAL: 30000   # ms; the default is 60000. Prometheus scrapes every 30 s
 
@@ -184,5 +195,6 @@ volumes:
   rabbitmq-data:
   seq-data:
   tempo-data:
+  loki-data:
   prometheus-data:
   grafana-data:

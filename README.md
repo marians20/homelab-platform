@@ -17,19 +17,18 @@ an HTTP API, with a background worker that polls them. Logs, metrics and traces 
 | **SensorCatalog** | `src/modules/SensorCatalog` | Temperature sensors discovered in Home Assistant, kept in the database. See its [README](src/modules/SensorCatalog/README.md) |
 | **ErrorReporting** | `src/libs/ErrorReporting` | Error codes and description patterns, and the exceptions that carry them. See its [README](src/libs/ErrorReporting/README.md) |
 | **ConfigurationPlaceholders** | `src/libs/ConfigurationPlaceholders` | `${ENV_VAR}` placeholders in appsettings. See its [README](src/libs/ConfigurationPlaceholders/README.md) |
-| **LoggingAndTelemetry** | `src/libs/LoggingAndTelemetry` | Serilog (console + Seq), metrics and tracing (OTLP, Prometheus). See its [README](src/libs/LoggingAndTelemetry/README.md) |
+| **LoggingAndTelemetry** | `src/libs/LoggingAndTelemetry` | Serilog (console, plus OTLP or Seq), metrics and tracing (OTLP, Prometheus). See its [README](src/libs/LoggingAndTelemetry/README.md) |
 | **Messaging.Sensors** | `src/libs/Messaging.Sensors` | Sensor messages (readings, status changes) the Worker publishes and the Api consumes. See its [README](src/libs/Messaging.Sensors/README.md) |
 | **RabbitMqAdapter** | `src/libs/RabbitMqAdapter` | Publish and consume JSON messages through RabbitMQ. See its [README](src/libs/RabbitMqAdapter/README.md) |
 | **RabbitMqAdapter.Reliability** | `src/libs/RabbitMqAdapter.Reliability` | Retries and circuit breakers for RabbitMqAdapter consumers and the publisher. See its [README](src/libs/RabbitMqAdapter.Reliability/README.md) |
 | **Tests** | `src/tests` | xUnit tests. The `RabbitMqAdapter*.Tests`, `SensorCatalog.Tests`, `Actuators.Tests` and `Heating.Tests` projects start containers, so they need Docker |
-| **Infrastructure** | `docker-compose.yml`, `docker/` | Postgres, RabbitMQ, Seq, OpenTelemetry Collector, Prometheus, Tempo, Grafana |
+| **Infrastructure** | `docker-compose.yml`, `docker/` | Postgres, RabbitMQ, OpenTelemetry Collector, Seq, Loki, Prometheus, Tempo, Grafana |
 
 ```
-  Api ─┐                         ┌─► Tempo ──────┐
-       ├─ OTLP ─► OTel Collector ┤               ├─► Grafana
-Worker ┘                         └─► Prometheus ─┘
-   │
-   └──── logs ─────────────────────► Seq
+                                 ┌─► Tempo (traces) ─────┐
+  Api ─┐                         ├─► Prometheus (metrics)├─► Grafana
+       ├─ OTLP ─► OTel Collector ┼─► Loki (logs) ────────┘
+Worker ┘                         └─► Seq (logs)
 ```
 
 ## Prerequisites
@@ -69,7 +68,7 @@ http://localhost:3000. All URLs are in the
 Start the infrastructure, then run the app locally against it:
 
 ```shell
-docker compose up -d postgres rabbitmq seq otel-collector tempo prometheus grafana
+docker compose up -d postgres rabbitmq seq loki otel-collector tempo prometheus grafana
 ```
 
 Locally, the Home Assistant token, the RabbitMQ credentials and the database connection string come from
@@ -90,10 +89,11 @@ done
 Then run with the `http` or `https` profile (`dotnet run --project Api`, or from Rider / Visual Studio).
 The browser opens on Swagger. In Development:
 
-- Logs go to the console and to Seq (`http://localhost:5341`).
+- Logs go to the console and straight to Seq (`http://localhost:5341`).
 - Metrics are also served directly at http://localhost:9464/metrics (Api) and http://localhost:9465/metrics (Worker).
-- To send traces and metrics to the collector too, add `"OtlpEndpoint": "http://localhost:4317"` to the
-  `Observability` section of `appsettings.Development.json`.
+- To send logs, traces and metrics to the collector instead, add `"OtlpEndpoint": "http://localhost:4317"` to the
+  `Observability` section of `appsettings.Development.json`. Logs then reach Seq through the collector, and Loki
+  too, never straight from the app.
 
 ### 4. Build and test
 
@@ -133,9 +133,10 @@ description pattern in its `Error` class. The Api answers them as Problem Detail
 | Grafana | http://localhost:3000 | `admin` / `admin` | Asks for a new password on first login. Dashboard: **Homelab services** |
 | Prometheus | http://localhost:9091 | | Scrapes the collector every 30 s, keeps 15 days (at most 1 GB) |
 | Seq | http://localhost:5341 | | No authentication |
+| Loki | (no host port) | | Browse logs in Grafana → Explore → **Loki** |
 | RabbitMQ management | http://localhost:15672 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` from `.env` | AMQP on `localhost:5672` |
 | Postgres | `localhost:5432` | `POSTGRES_USER` / `POSTGRES_PASSWORD` from `.env` | Database `POSTGRES_DB` |
-| OTLP (collector) | `localhost:4317` (gRPC), `localhost:4318` (HTTP) | | Where apps send traces and metrics |
+| OTLP (collector) | `localhost:4317` (gRPC), `localhost:4318` (HTTP) | | Where apps send logs, traces and metrics |
 | Api metrics (IDE only) | http://localhost:9464/metrics | | Prometheus format, Development only |
 | Worker metrics (IDE only) | http://localhost:9465/metrics | | Prometheus format, Development only |
 
@@ -159,26 +160,36 @@ an environment variable, using `__` for nesting (e.g. `Observability__SeqUrl`).
 | `Serilog` | Log levels (`MinimumLevel`, `Override`) |
 | `Observability` | `ServiceName`, `SeqUrl`, `SeqApiKey`, `OtlpEndpoint`, `PrometheusPort` |
 
-In Docker, `docker-compose.yml` points the apps at the containers (`http://seq`, `http://otel-collector:4317`) and
+In Docker, `docker-compose.yml` points the apps at the collector (`http://otel-collector:4317`), which forwards logs
+to Seq and Loki, and
 sets `OTEL_METRIC_EXPORT_INTERVAL=30000`, matching Prometheus's 30 s scrape: nothing in the platform changes faster.
 Set `HOME_ASSISTANT_URL` in `.env` to Home Assistant's LAN address, so the containers reach it directly instead of
 through the public hostname (see `.env.example`).
 
 ## Observability
 
-- **Logs**: Seq. Every event carries `Application`, `TraceId` and `SpanId`, so a log line leads to its trace. The
-  Worker logs each polled value at Debug, so set `Serilog:MinimumLevel:Override:Worker` to `Debug` to see them.
+- **Logs**: Api and Worker → OTLP → collector → **Loki** (Grafana) and **Seq**, both with the same events. An event
+  logged during a request or a message carries its trace id, so a log line leads to its trace and back (see below).
+  The Worker logs each polled value at Debug, so set `Serilog:MinimumLevel:Override:Worker` to `Debug` to see them.
+  Polly logs only retries and failures (`Polly` is at `Warning`), not every call.
 - **Metrics**: Api and Worker → OTLP → collector → Prometheus → Grafana. The **Homelab services** dashboard
   covers incoming requests, outgoing HTTP calls and the .NET runtime.
 - **Traces**: Api and Worker → OTLP → collector → Tempo → Grafana. A sensor message is one trace: the Worker's
   `publish sensors:reading.…` span and the Api's `deliver` span. In Grafana → Explore → Tempo, query
   `{resource.service.name="Worker"} >> {resource.service.name="Api"}`.
 
-**Retention.** Prometheus keeps 15 days or 1 GB (its `command` in `docker-compose.yml`); Tempo keeps its default. Seq keeps everything until told otherwise: set a policy once in Seq → Settings → Data, e.g.
-delete events older than 14 days. Docker keeps at most 3 × 10 MB of console output per container.
+**Retention.** Prometheus keeps 15 days or 1 GB (its `command` in `docker-compose.yml`), Loki 14 days
+(`docker/loki/loki.yaml`); Tempo keeps its default. Seq keeps everything until told otherwise: set a policy once in
+Seq → Settings → Data, e.g. delete events older than 14 days. Docker keeps at most 3 × 10 MB of console output per
+container.
+
+**Seq and Loki side by side.** Both get every log event from the collector. To stop sending to one of them, remove
+its exporter (`otlp_http/seq` or `otlp_http/loki`) from the `logs` pipeline in `docker/otel-collector/config.yaml`;
+nothing in the code changes.
 
 The collector config is in `docker/otel-collector/config.yaml`, Prometheus in `docker/prometheus/prometheus.yml`,
-Tempo in `docker/tempo/tempo.yaml`, and Grafana's data sources and dashboards under `docker/grafana/`.
+Tempo in `docker/tempo/tempo.yaml`, Loki in `docker/loki/loki.yaml`, and Grafana's data sources and dashboards under
+`docker/grafana/`.
 To change the dashboard, edit it in Grafana, export its JSON and save it over
 `docker/grafana/dashboards/homelab-services.json`. UI edits are lost when Grafana restarts.
 
@@ -201,8 +212,11 @@ Tempo has no host port. Browse it through Grafana, where it is already a data so
 | Slow Api requests | `{resource.service.name="Api" && kind=server && duration > 500ms}` |
 | Calls to Home Assistant | `{resource.service.name="Worker" && kind=client}` |
 
-**From a log line**: copy the `TraceId` of an event in Seq and paste it into the TraceQL box; a trace id opens that
-trace.
+**From a log line**: in Grafana → Explore → **Loki**, open a log line and click **View trace** next to its
+`trace_id`. From Seq, copy the event's trace id and paste it into Tempo's TraceQL box.
+
+**From a span to its logs**: in a trace, a span's **Logs for this span** button opens its service's log lines for
+that trace in Loki.
 
 **From the terminal**: run curl inside Tempo's network namespace.
 
@@ -224,6 +238,19 @@ If no traces appear:
   `Observability` section of `appsettings.Development.json`. In Docker it is already set.
 - Check the time range at the top right of Explore (it starts at the last hour).
 - Check the containers run: `docker compose ps otel-collector tempo`.
+
+### Checking logs in Loki
+
+In Grafana → Explore → **Loki**, pick a service in the label browser, or write LogQL. Every property of an event
+(`SensorId`, `ZoneId`, …) is kept as a field you can filter on after the `|`:
+
+| What | LogQL |
+|---|---|
+| Everything from the Worker | `{service_name="Worker"}` |
+| Warnings and errors | `{service_name=~"Api\|Worker"} \| severity_text=~"Warning\|Error\|Fatal"` |
+| One sensor | `{service_name="Worker"} \| SensorId="office-thermometer-temperature"` |
+| Lines of one trace | `{service_name="Api"} \| trace_id="<traceId>"` |
+| Text search | `{service_name="Worker"} \|= "boiler"` |
 
 ## Messaging
 
