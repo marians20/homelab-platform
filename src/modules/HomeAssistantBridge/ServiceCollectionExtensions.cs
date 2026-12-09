@@ -14,7 +14,8 @@ public static class ServiceCollectionExtensions
     /// Registers the Home Assistant adapter (<see cref="ISensorReader"/>, <see cref="ISwitchController"/> and
     /// <see cref="IDeviceCatalog"/>), bound to the
     /// <c>HomeAssistant</c> configuration section. Configuration is validated at startup,
-    /// so a missing URL or token fails fast.
+    /// so a missing URL or token fails fast. Sensor readings are checked for plausibility, configured in the
+    /// <c>SensorPlausibility</c> section.
     /// </summary>
     public static IServiceCollection AddHomeAssistantBridge(
         this IServiceCollection services,
@@ -42,7 +43,14 @@ public static class ServiceCollectionExtensions
             .Configure((resilience, sp) =>
                 ConfigureResilience(resilience, sp.GetRequiredService<IOptions<HomeAssistantOptions>>().Value));
 
-        services.AddTransient<ISensorReader, HomeAssistantSensorReader>();
+        services.AddOptions<SensorPlausibilityOptions>()
+            .BindConfiguration(SensorPlausibilityOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<SensorPlausibility>();
+        services.AddTransient<HomeAssistantSensorReader>();
+        services.AddTransient<ISensorReader, PlausibleSensorReader>();
         services.AddTransient<ISwitchController, HomeAssistantSwitchController>();
 
         // One shared WebSocket connection for registry queries; disposed with the container.

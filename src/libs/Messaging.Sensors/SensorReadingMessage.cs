@@ -9,6 +9,7 @@ namespace Messaging.Sensors;
 /// <param name="Status">Whether the value could be read.</param>
 /// <param name="LastChanged">When the value or status last changed.</param>
 /// <param name="LastUpdated">When the source last reported the sensor, changed or not.</param>
+/// <param name="Estimated">The source reported an implausible value; this is the sensor's last good value in its place.</param>
 public sealed record SensorReadingMessage(
     string SensorId,
     string? RawValue,
@@ -16,4 +17,5 @@ public sealed record SensorReadingMessage(
     string? Unit,
     SensorState Status,
     DateTimeOffset LastChanged,
-    DateTimeOffset LastUpdated);
+    DateTimeOffset LastUpdated,
+    bool Estimated = false);

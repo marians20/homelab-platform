@@ -98,6 +98,16 @@ internal sealed class HomeAssistantSensorReader(
         });
     }
 
+    /// <summary>
+    /// Asks Home Assistant to refresh the sensor (<c>homeassistant.update_entity</c>). Integrations that poll their
+    /// device read it again; ones the device pushes to keep their last value.
+    /// </summary>
+    internal async Task RefreshAsync(SensorId id, CancellationToken cancellationToken = default)
+    {
+        var entityId = await ResolveEntityIdAsync(id, cancellationToken);
+        await WithSensorId(id, () => client.CallServiceAsync("homeassistant", "update_entity", entityId, cancellationToken));
+    }
+
     /// <summary>Attaches the logical sensor id to failures raised by the client.</summary>
     private static async Task<T> WithSensorId<T>(SensorId id, Func<Task<T>> call)
     {

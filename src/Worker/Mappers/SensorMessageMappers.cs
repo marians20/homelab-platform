@@ -13,7 +13,8 @@ internal static class SensorMessageMappers
         reading.Unit,
         reading.Status.ToState(),
         reading.LastChanged,
-        reading.LastUpdated);
+        reading.LastUpdated,
+        reading.Estimated);
 
     public static SensorState ToState(this SensorStatus status) => status switch
     {

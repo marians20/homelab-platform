@@ -9,7 +9,7 @@ vi.mock('../../api/useLiveSensorReadings', () => ({ useLiveSensorReadings: () =>
 
 const sensors: Partial<Sensor>[] = [
   { id: 'kitchen', name: 'Kitchen Thermometer', area: 'Kitchen', value: 15, unit: '°C', status: 'Ok' },
-  { id: 'bedroom', name: 'Bedroom Thermometer', area: 'Bedroom', value: 20.3, unit: '°C', status: 'Ok' },
+  { id: 'bedroom', name: 'Bedroom Thermometer', area: 'Bedroom', value: 20.3, unit: '°C', status: 'Ok', estimated: true },
   { id: 'attic', name: 'Attic', area: null, value: null, unit: null, status: null, missing: true },
 ]
 
@@ -22,7 +22,7 @@ function mockApi(responses: Record<string, unknown>) {
   return fetchMock
 }
 
-const enabled = (s: Partial<Sensor>) => ({ enabled: true, missing: false, lastChanged: null, ...s })
+const enabled = (s: Partial<Sensor>) => ({ enabled: true, missing: false, lastChanged: null, estimated: false, ...s })
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -36,6 +36,8 @@ describe('DashboardPage', () => {
     expect(sections.map(s => s.getAttribute('aria-label'))).toEqual(['Bedroom', 'Kitchen', 'No area'])
     const kitchen = within(screen.getByRole('article', { name: 'Kitchen Thermometer' }))
     expect(kitchen.getByText('15')).toBeInTheDocument()
+    expect(kitchen.queryByText('Estimated')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('article', { name: 'Bedroom Thermometer' })).getByText('Estimated')).toBeInTheDocument()
     expect(within(screen.getByRole('article', { name: 'Attic' })).getByText('Missing')).toBeInTheDocument()
   })
 

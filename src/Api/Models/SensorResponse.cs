@@ -13,6 +13,7 @@ namespace Api.Models;
 /// <param name="Unit">Unit of the value.</param>
 /// <param name="Status">Reading status (<c>Ok</c>, <c>Unavailable</c>, ...); <c>null</c> for a missing sensor.</param>
 /// <param name="LastChanged">When the value last changed.</param>
+/// <param name="Estimated">The sensor reported an implausible value; <paramref name="Value"/> is its last good value.</param>
 public sealed record SensorResponse(
     string Id,
     string EntityId,
@@ -25,4 +26,5 @@ public sealed record SensorResponse(
     double? Value,
     string? Unit,
     string? Status,
-    DateTimeOffset? LastChanged);
+    DateTimeOffset? LastChanged,
+    bool Estimated);

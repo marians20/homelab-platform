@@ -56,7 +56,9 @@ The first rule that applies wins (`TargetResolver`):
 
 1. **Temperatures.** A zone's temperature is the average of its sensors' readings that are OK, numeric and not
    older than `staleAfterMinutes`. Sensors that discovery flagged missing are skipped. A zone with no usable
-   reading asks for nothing.
+   reading asks for nothing. An implausible reading, such as a `0` glitch, never gets here: the sensor's last good
+   value stands in for it for a while, then the sensor counts as unavailable (see
+   [HomeAssistantBridge](../HomeAssistantBridge/README.md#implausible-readings)).
 2. **Targets**, as above.
 3. **Who asks for heat:**
    - A **leading** zone asks once below target − `turnOnBelow`, and keeps asking until above target +
