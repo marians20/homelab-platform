@@ -14,7 +14,7 @@ public interface IHeatingSetup
     /// <param name="settings">The new settings.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The settings as saved.</returns>
-    /// <exception cref="HeatingValidationException">The time zone or the boiler actuator is unknown.</exception>
+    /// <exception cref="ErrorReporting.ValidationException">The time zone or the boiler actuator is unknown.</exception>
     Task<HeatingSettingsInfo> UpdateSettingsAsync(HeatingSettingsInfo settings, CancellationToken cancellationToken = default);
 
     /// <summary>Reads the temperature of every level.</summary>
@@ -26,7 +26,7 @@ public interface IHeatingSetup
     /// <param name="temperatures">The new temperature, in °C, of each level to change.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The temperature of every level.</returns>
-    /// <exception cref="HeatingValidationException">A temperature is out of range.</exception>
+    /// <exception cref="ErrorReporting.ValidationException">A temperature is out of range.</exception>
     Task<IReadOnlyDictionary<HeatingLevel, decimal>> SetLevelsAsync(
         IReadOnlyDictionary<HeatingLevel, decimal> temperatures,
         CancellationToken cancellationToken = default);

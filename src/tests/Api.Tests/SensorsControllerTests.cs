@@ -60,7 +60,7 @@ public sealed class SensorsControllerTests(ApiFactory factory)
         SensorReadFailure failure,
         HttpStatusCode expected)
     {
-        factory.SensorCatalog.Discover = () => throw new SensorReadException(failure, "boom");
+        factory.SensorCatalog.Discover = () => throw new SensorReadException(failure, "HA-0009", "boom");
 
         using var response = await factory.CreateClient().PostAsync("/api/v1/sensors/discover", null);
 
@@ -103,7 +103,7 @@ public sealed class SensorsControllerTests(ApiFactory factory)
     public async Task History_of_an_unknown_sensor_is_not_found()
     {
         factory.SensorReader.History = (id, _, _) =>
-            throw new SensorReadException(SensorReadFailure.NotConfigured, $"Sensor '{id}' is not mapped.", id);
+            throw new SensorReadException(SensorReadFailure.NotConfigured, "HA-0016", $"Sensor '{id}' is not mapped.", id);
 
         using var response = await factory.CreateClient().GetAsync("/api/v1/sensors/attic/history");
 

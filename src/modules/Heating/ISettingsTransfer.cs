@@ -17,6 +17,6 @@ public interface ISettingsTransfer
     /// <param name="file">The configuration to import.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>What changed, and what was left out.</returns>
-    /// <exception cref="HeatingValidationException">The file does not make sense; nothing was changed.</exception>
+    /// <exception cref="ErrorReporting.ValidationException">The file does not make sense; nothing was changed.</exception>
     Task<SettingsImportResult> ImportAsync(SettingsFile file, CancellationToken cancellationToken = default);
 }

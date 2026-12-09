@@ -1,3 +1,4 @@
+using Heating.Errors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Persistence;
@@ -22,13 +23,13 @@ internal sealed class HeatingSetup(
     {
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(settings.TimeZone, out _))
         {
-            throw new HeatingValidationException($"'{settings.TimeZone}' is not a known time zone.");
+            Throw.UnknownTimeZone(settings.TimeZone);
         }
 
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         if (settings.BoilerActuatorId is { } boiler && !await db.Actuators.AnyAsync(a => a.LogicalId == boiler, cancellationToken))
         {
-            throw new HeatingValidationException($"There is no actuator '{boiler}'.");
+            Throw.UnknownBoiler(boiler);
         }
 
         var row = await db.SettingsAsync(cancellationToken);

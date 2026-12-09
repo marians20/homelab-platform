@@ -1,3 +1,4 @@
+using ErrorReporting;
 using Microsoft.Extensions.DependencyInjection;
 using Persistence.Entities;
 
@@ -33,8 +34,8 @@ public sealed class HeatingServicesTests(PostgresFixture postgres) : IClassFixtu
 
         Assert.Equal(saved, await setup.GetSettingsAsync());
         Assert.Equal("centrala", saved.BoilerActuatorId);
-        await Assert.ThrowsAsync<HeatingValidationException>(() => setup.UpdateSettingsAsync(settings with { TimeZone = "Mars/Olympus" }));
-        await Assert.ThrowsAsync<HeatingValidationException>(() => setup.UpdateSettingsAsync(settings with { BoilerActuatorId = "attic" }));
+        await Assert.ThrowsAsync<ValidationException>(() => setup.UpdateSettingsAsync(settings with { TimeZone = "Mars/Olympus" }));
+        await Assert.ThrowsAsync<ValidationException>(() => setup.UpdateSettingsAsync(settings with { BoilerActuatorId = "attic" }));
     }
 
     [Fact]
@@ -47,7 +48,7 @@ public sealed class HeatingServicesTests(PostgresFixture postgres) : IClassFixtu
 
         Assert.Equal(21.5m, levels[HeatingLevel.Comfort]);
         Assert.Equal(18m, levels[HeatingLevel.Eco]);
-        await Assert.ThrowsAsync<HeatingValidationException>(() =>
+        await Assert.ThrowsAsync<ValidationException>(() =>
             setup.SetLevelsAsync(new Dictionary<HeatingLevel, decimal> { [HeatingLevel.Eco] = 45m }));
     }
 
@@ -85,11 +86,13 @@ public sealed class HeatingServicesTests(PostgresFixture postgres) : IClassFixtu
         var zones = Zones(services);
         await zones.CreateAsync(new ZoneDefinition("Office"));
 
-        var taken = await Assert.ThrowsAsync<HeatingValidationException>(() => zones.CreateAsync(new ZoneDefinition("office")));
-        var unknown = await Assert.ThrowsAsync<HeatingValidationException>(() =>
+        var taken = await Assert.ThrowsAsync<ValidationException>(() => zones.CreateAsync(new ZoneDefinition("office")));
+        var unknown = await Assert.ThrowsAsync<ValidationException>(() =>
             zones.CreateAsync(new ZoneDefinition("Bedroom", SensorIds: ["office-temperature", "attic-temperature"])));
 
+        Assert.Equal(Heating.Errors.Error.ZoneNameTaken.Code, taken.Code);
         Assert.Contains("Office", taken.Message);
+        Assert.Equal(Heating.Errors.Error.UnknownSensors.Code, unknown.Code);
         Assert.Contains("attic-temperature", unknown.Message);
         Assert.Single(await zones.ListAsync());
     }
@@ -112,13 +115,13 @@ public sealed class HeatingServicesTests(PostgresFixture postgres) : IClassFixtu
 
         Assert.Equal([new TimeOnly(6, 30), new TimeOnly(22, 0)], saved.Program.Select(p => p.Time));
         Assert.Equal(weekdays, saved.Program[0].Days);
-        await Assert.ThrowsAsync<HeatingValidationException>(() => zones.SetProgramAsync(
+        await Assert.ThrowsAsync<ValidationException>(() => zones.SetProgramAsync(
             zone.Id,
             [
                 new([DayOfWeek.Monday, DayOfWeek.Saturday], new TimeOnly(7, 0), HeatingLevel.Comfort, true),
                 new([DayOfWeek.Saturday], new TimeOnly(7, 0), HeatingLevel.Eco, false),
             ]));
-        await Assert.ThrowsAsync<HeatingValidationException>(() =>
+        await Assert.ThrowsAsync<ValidationException>(() =>
             zones.SetProgramAsync(zone.Id, [new([], new TimeOnly(7, 0), HeatingLevel.Comfort, true)]));
         Assert.Equal(2, (await zones.GetAsync(zone.Id)).Program.Count);
     }
@@ -141,7 +144,7 @@ public sealed class HeatingServicesTests(PostgresFixture postgres) : IClassFixtu
 
         await zones.BoostAsync(zone.Id, new BoostRequest(30));
         Assert.Null((await zones.ClearOverrideAsync(zone.Id)).Override);
-        await Assert.ThrowsAsync<HeatingValidationException>(() => zones.HoldAsync(zone.Id, new HoldRequest(22m, _time.Now)));
+        await Assert.ThrowsAsync<ValidationException>(() => zones.HoldAsync(zone.Id, new HoldRequest(22m, _time.Now)));
     }
 
     [Fact]
@@ -150,10 +153,10 @@ public sealed class HeatingServicesTests(PostgresFixture postgres) : IClassFixtu
         await using var services = await CreateAsync();
         var zones = Zones(services);
 
-        await Assert.ThrowsAsync<HeatingNotFoundException>(() => zones.GetAsync(404));
-        await Assert.ThrowsAsync<HeatingNotFoundException>(() => zones.DeleteAsync(404));
-        await Assert.ThrowsAsync<HeatingNotFoundException>(() => zones.BoostAsync(404, new BoostRequest()));
-        await Assert.ThrowsAsync<HeatingNotFoundException>(() => zones.SetProgramAsync(404, []));
+        await Assert.ThrowsAsync<NotFoundException>(() => zones.GetAsync(404));
+        await Assert.ThrowsAsync<NotFoundException>(() => zones.DeleteAsync(404));
+        await Assert.ThrowsAsync<NotFoundException>(() => zones.BoostAsync(404, new BoostRequest()));
+        await Assert.ThrowsAsync<NotFoundException>(() => zones.SetProgramAsync(404, []));
     }
 
     [Fact]
@@ -190,12 +193,12 @@ public sealed class HeatingServicesTests(PostgresFixture postgres) : IClassFixtu
         Assert.Equal(start, created.Start);
         Assert.Equal([changed], await holidays.ListAsync());
         Assert.Equal(HeatingLevel.Frost, changed.Level);
-        await Assert.ThrowsAsync<HeatingValidationException>(() =>
+        await Assert.ThrowsAsync<ValidationException>(() =>
             holidays.CreateAsync(new HolidayDefinition("Backwards", start, start, HeatingLevel.Eco)));
-        await Assert.ThrowsAsync<HeatingValidationException>(() =>
+        await Assert.ThrowsAsync<ValidationException>(() =>
             holidays.CreateAsync(new HolidayDefinition("Nowhere", start, start.AddDays(1), HeatingLevel.Eco, ZoneId: 404)));
         await holidays.DeleteAsync(past.Id);
-        await Assert.ThrowsAsync<HeatingNotFoundException>(() => holidays.DeleteAsync(past.Id));
+        await Assert.ThrowsAsync<NotFoundException>(() => holidays.DeleteAsync(past.Id));
     }
 
     [Fact]

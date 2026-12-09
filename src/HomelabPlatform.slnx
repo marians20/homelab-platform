@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/Libs/">
     <Project Path="libs/ConfigurationPlaceholders/ConfigurationPlaceholders.csproj" />
+    <Project Path="libs/ErrorReporting/ErrorReporting.csproj" />
     <Project Path="libs/LoggingAndTelemetry/LoggingAndTelemetry.csproj" />
     <Project Path="libs/Messaging.Sensors/Messaging.Sensors.csproj" />
     <Project Path="libs/RabbitMqAdapter/RabbitMqAdapter.csproj" />
@@ -17,6 +18,7 @@
     <Project Path="tests/Actuators.Tests/Actuators.Tests.csproj" />
     <Project Path="tests/Api.Tests/Api.Tests.csproj" />
     <Project Path="tests/ConfigurationPlaceholders.Tests/ConfigurationPlaceholders.Tests.csproj" />
+    <Project Path="tests/ErrorReporting.Tests/ErrorReporting.Tests.csproj" />
     <Project Path="tests/Heating.Tests/Heating.Tests.csproj" />
     <Project Path="tests/HomeAssistantBridge.Tests/HomeAssistantBridge.Tests.csproj" />
     <Project Path="tests/Messaging.Sensors.Tests/Messaging.Sensors.Tests.csproj" />

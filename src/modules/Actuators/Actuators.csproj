@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\..\libs\ErrorReporting\ErrorReporting.csproj" />
     <ProjectReference Include="..\..\Persistence\Persistence.csproj" />
     <ProjectReference Include="..\HomeAssistantBridge.Abstractions\HomeAssistantBridge.Abstractions.csproj" />
   </ItemGroup>

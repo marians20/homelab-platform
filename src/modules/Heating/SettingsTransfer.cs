@@ -1,3 +1,5 @@
+using ErrorReporting;
+using Heating.Errors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Persistence;
@@ -85,12 +87,12 @@ internal sealed class SettingsTransfer(
     {
         if (file.Version != SettingsFile.CurrentVersion)
         {
-            throw new HeatingValidationException($"This is a version {file.Version} file; only version {SettingsFile.CurrentVersion} can be imported.");
+            Throw.SettingsFileVersion(file.Version, SettingsFile.CurrentVersion);
         }
 
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(file.Heating.TimeZone, out _))
         {
-            throw new HeatingValidationException($"'{file.Heating.TimeZone}' is not a known time zone.");
+            Throw.UnknownTimeZone(file.Heating.TimeZone);
         }
 
         foreach (var (level, temperature) in file.Levels)
@@ -101,7 +103,7 @@ internal sealed class SettingsTransfer(
         var duplicate = file.Zones.GroupBy(z => z.Name.Trim(), StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
         if (duplicate is not null)
         {
-            throw new HeatingValidationException($"There are two zones named '{duplicate.Key}'.");
+            Throw.DuplicateZoneInFile(duplicate.Key);
         }
 
         foreach (var zone in file.Zones)
@@ -116,9 +118,9 @@ internal sealed class SettingsTransfer(
             {
                 HeatingZones.CheckProgram(zone.Program);
             }
-            catch (HeatingValidationException e)
+            catch (ValidationException e)
             {
-                throw new HeatingValidationException($"'{zone.Name}': {e.Message}");
+                Throw.ZoneInFileInvalid(zone.Name, e);
             }
         }
 
@@ -127,12 +129,12 @@ internal sealed class SettingsTransfer(
         {
             if (holiday.End <= holiday.Start)
             {
-                throw new HeatingValidationException($"The holiday '{holiday.Name}' ends before it starts.");
+                Throw.HolidayInFileEndsBeforeStart(holiday.Name);
             }
 
             if (holiday.Zone is { } zone && !zoneNames.Contains(zone.Trim()))
             {
-                throw new HeatingValidationException($"The holiday '{holiday.Name}' is for the zone '{zone}', which is not in the file.");
+                Throw.HolidayZoneNotInFile(holiday.Name, zone);
             }
         }
     }

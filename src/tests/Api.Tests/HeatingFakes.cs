@@ -1,5 +1,7 @@
+using ErrorReporting;
 using Heating;
 using Persistence.Entities;
+using HeatingError = Heating.Errors.Error;
 
 namespace Api.Tests;
 
@@ -59,7 +61,7 @@ public sealed class FakeHeatingZones : IHeatingZones
     {
         if (zone.Name == "Taken")
         {
-            throw new HeatingValidationException("There is already a zone named 'Taken'.");
+            throw new ValidationException(HeatingError.ZoneNameTaken.Code, HeatingError.ZoneNameTaken.Format("Taken"));
         }
 
         Created.Add(zone);
@@ -89,7 +91,7 @@ public sealed class FakeHeatingZones : IHeatingZones
     public Task<ZoneInfo> ClearOverrideAsync(int id, CancellationToken cancellationToken = default) =>
         Task.FromResult(Replace(id, z => z with { Override = null }));
 
-    private ZoneInfo Find(int id) => Zones.SingleOrDefault(z => z.Id == id) ?? throw new HeatingNotFoundException("heating zone", id);
+    private ZoneInfo Find(int id) => Zones.SingleOrDefault(z => z.Id == id) ?? throw new NotFoundException(HeatingError.ZoneNotFound.Code, HeatingError.ZoneNotFound.Format(id));
 
     private ZoneInfo Replace(int id, Func<ZoneInfo, ZoneInfo> change)
     {
@@ -114,10 +116,12 @@ public sealed class FakeHeatingHolidays : IHeatingHolidays
     }
 
     public Task<HolidayInfo> UpdateAsync(int id, HolidayDefinition holiday, CancellationToken cancellationToken = default) =>
-        throw new HeatingNotFoundException("holiday", id);
+        throw HolidayNotFound(id);
 
     public Task DeleteAsync(int id, CancellationToken cancellationToken = default) =>
-        throw new HeatingNotFoundException("holiday", id);
+        throw HolidayNotFound(id);
+
+    private static NotFoundException HolidayNotFound(int id) => new(HeatingError.HolidayNotFound.Code, HeatingError.HolidayNotFound.Format(id));
 }
 
 public sealed class FakeSettingsTransfer : ISettingsTransfer
@@ -133,7 +137,8 @@ public sealed class FakeSettingsTransfer : ISettingsTransfer
     {
         if (file.Version != SettingsFile.CurrentVersion)
         {
-            throw new HeatingValidationException($"This is a version {file.Version} file; only version {SettingsFile.CurrentVersion} can be imported.");
+            throw new ValidationException(
+                HeatingError.SettingsFileVersion.Code, HeatingError.SettingsFileVersion.Format(file.Version, SettingsFile.CurrentVersion));
         }
 
         Imported.Add(file);

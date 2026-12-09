@@ -52,7 +52,7 @@ public sealed class DevicesControllerTests(ApiFactory factory)
     public async Task List_maps_home_assistant_failures_to_gateway_problem_details(
         SensorReadFailure failure, HttpStatusCode expected)
     {
-        factory.DeviceCatalog.Handler = () => throw new SensorReadException(failure, "boom");
+        factory.DeviceCatalog.Handler = () => throw new SensorReadException(failure, "HA-0009", "boom");
 
         using var response = await factory.CreateClient().GetAsync("/api/v1/devices");
 
@@ -60,6 +60,7 @@ public sealed class DevicesControllerTests(ApiFactory factory)
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal((int)expected, json.RootElement.GetProperty("status").GetInt32());
+        Assert.Equal("HA-0009", json.RootElement.GetProperty("code").GetString());
         Assert.Equal("boom", json.RootElement.GetProperty("detail").GetString());
     }
 }

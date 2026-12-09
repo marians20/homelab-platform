@@ -15,6 +15,7 @@ an HTTP API, with a background worker that polls them. Logs, metrics and traces 
 | **Actuators** | `src/modules/Actuators` | Execution elements: Home Assistant switches in the database, which the platform turns on and off; the boiler relay is kind `Boiler`. See its [README](src/modules/Actuators/README.md) |
 | **Heating** | `src/modules/Heating` | The heating: zones, named levels, weekly programs, holidays, holds and boosts, all stored in the database, and the controller that switches the boiler from them every minute. See its [README](src/modules/Heating/README.md) |
 | **SensorCatalog** | `src/modules/SensorCatalog` | Temperature sensors discovered in Home Assistant, kept in the database. See its [README](src/modules/SensorCatalog/README.md) |
+| **ErrorReporting** | `src/libs/ErrorReporting` | Error codes and description patterns, and the exceptions that carry them. See its [README](src/libs/ErrorReporting/README.md) |
 | **ConfigurationPlaceholders** | `src/libs/ConfigurationPlaceholders` | `${ENV_VAR}` placeholders in appsettings. See its [README](src/libs/ConfigurationPlaceholders/README.md) |
 | **LoggingAndTelemetry** | `src/libs/LoggingAndTelemetry` | Serilog (console + Seq), metrics and tracing (OTLP, Prometheus). See its [README](src/libs/LoggingAndTelemetry/README.md) |
 | **Messaging.Sensors** | `src/libs/Messaging.Sensors` | Sensor messages (readings, status changes) the Worker publishes and the Api consumes. See its [README](src/libs/Messaging.Sensors/README.md) |
@@ -114,6 +115,10 @@ public static partial void ZoneAdded(this ILogger logger, int zoneId, string zon
 
 logger.ZoneAdded(row.Id, row.Name);
 ```
+
+**Errors** are thrown through each project's `Throw` class, never `throw new ...`, and listed with a code and a
+description pattern in its `Error` class. The Api answers them as Problem Details with the `code`. See
+[ErrorReporting](src/libs/ErrorReporting/README.md).
 
 ## URLs
 

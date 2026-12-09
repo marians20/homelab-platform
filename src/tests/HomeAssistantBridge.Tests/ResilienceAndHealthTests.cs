@@ -111,6 +111,7 @@ public sealed class ResilienceAndHealthTests
 
         Assert.Equal(HealthStatus.Unhealthy, entry.Status);
         Assert.Equal(nameof(SensorReadFailure.Unauthorized), entry.Data["failure"]);
+        Assert.Equal(Errors.Error.TokenRejected.Code, entry.Data["code"]);
     }
 
     private static ServiceProvider Build(FakeHttpMessageHandler handler, int timeoutSeconds = 10)

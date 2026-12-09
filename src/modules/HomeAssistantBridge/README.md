@@ -215,8 +215,8 @@ The memory is per process: the Worker and the Api each keep their own.
 
 ## Error handling
 
-Every failure surfaces as `SensorReadException`. Its `Failure` property says why, and `SensorId` says
-which sensor (when applicable):
+Every failure surfaces as `SensorReadException`. Its `Code` says which error it is (`HA-0001`…, listed in
+`Errors/Error.cs`), its `Failure` property says what kind, and `SensorId` says which sensor (when applicable):
 
 | `Failure` | Cause | What to do |
 |---|---|---|

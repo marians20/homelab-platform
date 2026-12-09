@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Persistence.Errors;
 
 namespace Persistence;
 
@@ -16,13 +17,13 @@ public static class ServiceCollectionExtensions
     /// <param name="services">The service collection.</param>
     /// <param name="configuration">The application configuration.</param>
     /// <returns>The same service collection.</returns>
-    /// <exception cref="InvalidOperationException">The connection string is missing.</exception>
+    /// <exception cref="ErrorReporting.CodedException">The connection string is missing (<c>DB-0001</c>).</exception>
     public static IServiceCollection AddPersistence(this IServiceCollection services, IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString(ConnectionStringName);
         if (string.IsNullOrWhiteSpace(connectionString))
         {
-            throw new InvalidOperationException($"Connection string 'ConnectionStrings:{ConnectionStringName}' is missing.");
+            Throw.ConnectionStringMissing(ConnectionStringName);
         }
 
         services.AddDbContextFactory<HomelabDbContext>(options => Configure(options, connectionString));

@@ -10,4 +10,8 @@
     <PackageReference Include="Microsoft.Extensions.Configuration" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\ErrorReporting\ErrorReporting.csproj" />
+  </ItemGroup>
+
 </Project>

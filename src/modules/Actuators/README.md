@@ -41,7 +41,7 @@ builder.Services.AddActuatorDiscovery();    // Worker: the above + discovery at 
 | `PUT /api/v1/actuators/{id}/kind` | `{ "kind": "Boiler" }` or `{ "kind": null }`. Unknown kind: 400 |
 | `PUT /api/v1/actuators/{id}/state` | `{ "on": true }` turns it on, `false` off. Returns the actuator with its new state |
 
-An unknown actuator id answers 404. Home Assistant failures answer 503 (retry may help) or 502.
+An unknown actuator id answers 404 with code `ACT-0001`. Home Assistant failures answer 503 (retry may help) or 502.
 
 ## Database
 

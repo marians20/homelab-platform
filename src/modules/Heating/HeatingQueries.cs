@@ -1,3 +1,4 @@
+using Heating.Errors;
 using Microsoft.EntityFrameworkCore;
 using Persistence;
 using Persistence.Entities;
@@ -31,8 +32,7 @@ internal static class HeatingQueries
     {
         if (temperature is < LowestTemperature or > HighestTemperature)
         {
-            throw new HeatingValidationException(
-                $"{what} must be between {LowestTemperature} and {HighestTemperature} °C, not {temperature}.");
+            Throw.TemperatureOutOfRange(what, LowestTemperature, HighestTemperature, temperature);
         }
     }
 }

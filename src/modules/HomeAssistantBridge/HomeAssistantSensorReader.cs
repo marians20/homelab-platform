@@ -1,5 +1,6 @@
 using HomeAssistantBridge.Abstractions;
 using HomeAssistantBridge.Dtos;
+using HomeAssistantBridge.Errors;
 using Microsoft.Extensions.Options;
 
 namespace HomeAssistantBridge;
@@ -26,7 +27,7 @@ internal sealed class HomeAssistantSensorReader(
         var entityId = await ResolveEntityIdAsync(id, cancellationToken);
 
         var state = await WithSensorId(id, () => client.GetStateAsync(entityId, cancellationToken))
-            ?? throw NotFound(id, entityId);
+            ?? Throw.EntityNotFound<HaState>(id, entityId);
 
         return HaStateMapper.ToReading(id, state);
     }
@@ -59,7 +60,7 @@ internal sealed class HomeAssistantSensorReader(
         return requested
             .Select(r => states.TryGetValue(r.EntityId, out var state)
                 ? HaStateMapper.ToReading(r.Id, state)
-                : throw NotFound(r.Id, r.EntityId))
+                : Throw.EntityNotFound<SensorReading>(r.Id, r.EntityId))
             .ToList();
     }
 
@@ -87,7 +88,7 @@ internal sealed class HomeAssistantSensorReader(
             if (entries.Count == 0)
             {
                 // HA answers [] both for "no history" and "no such entity"; tell them apart like GetAsync does.
-                _ = await client.GetStateAsync(entityId, cancellationToken) ?? throw NotFound(id, entityId);
+                _ = await client.GetStateAsync(entityId, cancellationToken) ?? Throw.EntityNotFound<HaState>(id, entityId);
                 return (IReadOnlyList<HistoryPoint>)[];
             }
 
@@ -117,12 +118,9 @@ internal sealed class HomeAssistantSensorReader(
         }
         catch (SensorReadException ex) when (ex.SensorId is null)
         {
-            throw new SensorReadException(ex.Failure, $"Sensor '{id}': {ex.Message}", id, ex);
+            return Throw.ForSensor<T>(ex, id);
         }
     }
-
-    private static SensorReadException NotFound(SensorId id, string entityId) =>
-        new(SensorReadFailure.NotFound, $"Sensor '{id}' maps to entity '{entityId}', which Home Assistant does not know.", id);
 
     private async Task<Dictionary<string, HaState>> FetchBulkAsync(CancellationToken cancellationToken)
     {
@@ -200,10 +198,7 @@ internal sealed class HomeAssistantSensorReader(
         var unmapped = ids.FirstOrDefault(id => !resolved.ContainsKey(id));
         if (unmapped.Value is not null)
         {
-            throw new SensorReadException(
-                SensorReadFailure.NotConfigured,
-                $"Sensor '{unmapped}' is not mapped to a Home Assistant entity. Add it under HomeAssistant:Sensors or to the sensor catalog.",
-                unmapped);
+            Throw.SensorNotMapped(unmapped);
         }
 
         return resolved;
