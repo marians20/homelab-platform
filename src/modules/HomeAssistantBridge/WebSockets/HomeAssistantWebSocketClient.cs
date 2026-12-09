@@ -236,7 +236,7 @@ internal sealed class HomeAssistantWebSocketClient(
             try
             {
                 var haVersion = await AuthenticateAsync(connection, cancellationToken);
-                logger.LogInformation("Connected to Home Assistant {Version} WebSocket API at {Uri}", haVersion, uri);
+                logger.WebSocketConnected(haVersion, uri);
             }
             catch
             {
@@ -326,7 +326,7 @@ internal sealed class HomeAssistantWebSocketClient(
 
         if (!stopToken.IsCancellationRequested)
         {
-            logger.LogWarning("Home Assistant WebSocket connection ended: {Reason}", failure.Message);
+            logger.WebSocketEnded(failure.Message);
         }
 
         await session.Connection.DisposeAsync();
@@ -362,13 +362,13 @@ internal sealed class HomeAssistantWebSocketClient(
 
                 default:
                     // Events and pongs: nothing subscribes yet.
-                    logger.LogDebug("Ignoring Home Assistant WebSocket message of type {Type}", GetString(root, "type"));
+                    logger.WebSocketMessageIgnored(GetString(root, "type"));
                     break;
             }
         }
         catch (JsonException ex)
         {
-            logger.LogWarning(ex, "Ignoring malformed Home Assistant WebSocket message");
+            logger.WebSocketMessageMalformed(ex);
         }
     }
 

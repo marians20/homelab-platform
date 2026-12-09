@@ -86,23 +86,18 @@ internal sealed class PlausibleSensorReader(
         {
             if (reading.Estimated)
             {
-                logger.LogWarning(
-                    "Sensor {SensorId} reported {Value}, implausible even after a re-read; using its last good value {Estimate} instead",
+                logger.ImplausibleReadingEstimated(
                     reading.Id,
                     suspects[reading.Id],
                     reading.RawValue);
             }
             else if (reading.Status != SensorStatus.Ok)
             {
-                logger.LogWarning(
-                    "Sensor {SensorId} reported {Value}, implausible even after a re-read, and has no recent good value; treating it as unavailable",
-                    reading.Id,
-                    suspects[reading.Id]);
+                logger.ImplausibleReadingUnavailable(reading.Id, suspects[reading.Id]);
             }
             else
             {
-                logger.LogInformation(
-                    "Sensor {SensorId} reported {Value}, which looked implausible; re-read as {ReRead}",
+                logger.ImplausibleReadingReRead(
                     reading.Id,
                     suspects[reading.Id],
                     reading.RawValue);
@@ -133,7 +128,7 @@ internal sealed class PlausibleSensorReader(
             catch (SensorReadException ex)
             {
                 // Without a reference the reading is taken as it is.
-                logger.LogDebug("History of sensor {SensorId} could not be read: {Message}", id, ex.Message);
+                logger.HistoryUnreadable(id, ex.Message);
             }
         }));
     }
@@ -153,7 +148,7 @@ internal sealed class PlausibleSensorReader(
             }
             catch (SensorReadException ex)
             {
-                logger.LogDebug("Sensor {SensorId} could not be refreshed: {Message}", id, ex.Message);
+                logger.RefreshFailed(id, ex.Message);
             }
         }));
 
@@ -166,7 +161,7 @@ internal sealed class PlausibleSensorReader(
         }
         catch (SensorReadException ex)
         {
-            logger.LogDebug("Suspect sensors could not be read again: {Message}", ex.Message);
+            logger.ReReadFailed(ex.Message);
             return readings;
         }
     }

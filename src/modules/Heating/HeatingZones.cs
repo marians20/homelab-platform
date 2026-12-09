@@ -46,7 +46,7 @@ internal sealed class HeatingZones(
         db.HeatingZones.Add(row);
         await db.SaveChangesAsync(cancellationToken);
 
-        logger.LogInformation("Heating zone {ZoneId} '{Zone}' added", row.Id, row.Name);
+        logger.ZoneAdded(row.Id, row.Name);
         return ToInfo(row, time.GetUtcNow());
     }
 
@@ -58,7 +58,7 @@ internal sealed class HeatingZones(
         await ApplyAsync(db, row, zone, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
-        logger.LogInformation("Heating zone {ZoneId} '{Zone}' changed", row.Id, row.Name);
+        logger.ZoneChanged(row.Id, row.Name);
         return ToInfo(row, time.GetUtcNow());
     }
 
@@ -71,7 +71,7 @@ internal sealed class HeatingZones(
             throw new HeatingNotFoundException("heating zone", id);
         }
 
-        logger.LogInformation("Heating zone {ZoneId} deleted", id);
+        logger.ZoneDeleted(id);
     }
 
     /// <inheritdoc />
@@ -85,7 +85,7 @@ internal sealed class HeatingZones(
         row.SwitchPoints.AddRange(program.Select(ToRow));
         await db.SaveChangesAsync(cancellationToken);
 
-        logger.LogInformation("Heating zone {ZoneId} '{Zone}' has a new program of {Points} points", row.Id, row.Name, program.Count);
+        logger.ZoneProgramSet(row.Id, row.Name, program.Count);
         return ToInfo(row, time.GetUtcNow());
     }
 
@@ -114,7 +114,7 @@ internal sealed class HeatingZones(
         {
             row.Override = null;
             await db.SaveChangesAsync(cancellationToken);
-            logger.LogInformation("Heating zone {ZoneId} '{Zone}' is back on its schedule", row.Id, row.Name);
+            logger.ZoneOverrideEnded(row.Id, row.Name);
         }
 
         return ToInfo(row, time.GetUtcNow());
@@ -236,8 +236,7 @@ internal sealed class HeatingZones(
         row.Override.CreatedAt = now;
         await db.SaveChangesAsync(cancellationToken);
 
-        logger.LogInformation(
-            "Heating zone {ZoneId} '{Zone}': {Kind} {Temperature} until {Until}",
+        logger.ZoneOverrideSet(
             row.Id,
             row.Name,
             kind,

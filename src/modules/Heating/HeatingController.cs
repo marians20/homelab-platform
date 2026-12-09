@@ -97,7 +97,7 @@ internal sealed class HeatingController(
         var boiler = await FindBoilerAsync(db, settings, cancellationToken);
         if (boiler is null)
         {
-            logger.LogWarning("Heating wants the boiler {State}, but no actuator is the boiler", decision.On ? "on" : "off");
+            logger.NoBoiler(decision.On ? "on" : "off");
             return "No boiler: mark an actuator as Boiler, or set it in the heating settings.";
         }
 
@@ -108,7 +108,7 @@ internal sealed class HeatingController(
         {
             if (status.BoilerOn != decision.On)
             {
-                logger.LogInformation("Boiler {Boiler} is already {State}. {Reason}", boiler.LogicalId, wanted, decision.Reason);
+                logger.BoilerAlreadySet(boiler.LogicalId, wanted, decision.Reason);
             }
 
             return decision.Reason;
@@ -116,12 +116,11 @@ internal sealed class HeatingController(
 
         if (status.BoilerOn == decision.On)
         {
-            logger.LogWarning("Boiler {Boiler} was {Actual}; setting it back {Wanted}. {Reason}", boiler.LogicalId, actual, wanted, decision.Reason);
+            logger.BoilerSetBack(boiler.LogicalId, actual, wanted, decision.Reason);
         }
 
         var result = await switches.SetAsync(boiler.EntityId, decision.On, cancellationToken);
-        logger.LogInformation(
-            "Boiler {Boiler} ({EntityId}) turned {Wanted}, Home Assistant reports {State}. {Reason}",
+        logger.BoilerSwitched(
             boiler.LogicalId,
             boiler.EntityId,
             wanted,
@@ -141,7 +140,7 @@ internal sealed class HeatingController(
             .ToListAsync(cancellationToken);
         if (candidates.Count > 1)
         {
-            logger.LogWarning("More than one actuator is a Boiler; set the boiler in the heating settings");
+            logger.SeveralBoilers();
             return null;
         }
 

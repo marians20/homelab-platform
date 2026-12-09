@@ -21,7 +21,7 @@ internal sealed class DefaultDeliveryStrategy(ILogger<DefaultDeliveryStrategy> l
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Handling message {MessageId} ({RoutingKey}) failed; sending it to the DLQ.", message.Context.MessageId, message.Context.RoutingKey);
+            logger.HandlingFailed(ex, message.Context.MessageId, message.Context.RoutingKey);
             return DeliveryOutcome.DeadLetter;
         }
     }

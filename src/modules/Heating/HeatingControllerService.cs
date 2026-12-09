@@ -23,11 +23,11 @@ internal sealed class HeatingControllerService(
             catch (SensorReadException ex)
             {
                 // The relay keeps its state; the next run tries again.
-                logger.LogWarning("Heating controller could not reach Home Assistant, will retry ({Failure}): {Message}", ex.Failure, ex.Message);
+                logger.ControllerCannotReachHomeAssistant(ex.Failure, ex.Message);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
-                logger.LogError(ex, "Heating controller run failed, will retry.");
+                logger.ControllerRunFailed(ex);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));

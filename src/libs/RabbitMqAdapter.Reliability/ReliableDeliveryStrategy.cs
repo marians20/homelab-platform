@@ -65,12 +65,12 @@ internal sealed class ReliableDeliveryStrategy(ConsumerReliabilityOptions option
         {
             if (_breaker.RecordFailure())
             {
-                logger.LogWarning("Circuit open for {Queue}: pausing for {Seconds} s.", _queue, options.BreakDuration.TotalSeconds);
+                logger.ConsumerCircuitOpen(_queue, options.BreakDuration.TotalSeconds);
             }
 
             if (context.Attempt >= options.MaxAttempts)
             {
-                logger.LogError(ex, "Message {MessageId} ({RoutingKey}) failed on attempt {Attempt} of {MaxAttempts}; sending it to the DLQ.", context.MessageId, context.RoutingKey, context.Attempt, options.MaxAttempts);
+                logger.MessageGivenUp(ex, context.MessageId, context.RoutingKey, context.Attempt, options.MaxAttempts);
                 return DeliveryOutcome.DeadLetter;
             }
 
@@ -88,11 +88,11 @@ internal sealed class ReliableDeliveryStrategy(ConsumerReliabilityOptions option
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogError(ex, "Message {MessageId} ({RoutingKey}) could not be scheduled for a retry; putting it back on the queue.", context.MessageId, context.RoutingKey);
+            logger.RetrySchedulingFailed(ex, context.MessageId, context.RoutingKey);
             return DeliveryOutcome.Requeue;
         }
 
-        logger.LogWarning(failure, "Message {MessageId} ({RoutingKey}) failed on attempt {Attempt} of {MaxAttempts}; retrying in {Seconds} s.", context.MessageId, context.RoutingKey, context.Attempt, options.MaxAttempts, options.RetryDelay.TotalSeconds);
+        logger.MessageRetrying(failure, context.MessageId, context.RoutingKey, context.Attempt, options.MaxAttempts, options.RetryDelay.TotalSeconds);
         return DeliveryOutcome.Ack;
     }
 

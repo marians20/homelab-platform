@@ -46,7 +46,7 @@ internal sealed class HeatingSetup(
         row.StaleAfterMinutes = settings.StaleAfterMinutes;
         await db.SaveChangesAsync(cancellationToken);
 
-        logger.LogInformation("Heating settings changed: {@Settings}", settings);
+        logger.SettingsChanged(settings);
         return ToInfo(row);
     }
 
@@ -77,7 +77,7 @@ internal sealed class HeatingSetup(
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        logger.LogInformation("Heating levels changed: {@Levels}", temperatures);
+        logger.LevelsChanged(temperatures);
         return await db.LevelsAsync(cancellationToken);
     }
 

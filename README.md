@@ -104,6 +104,17 @@ dotnet test HomelabPlatform.slnx
 
 Warnings are errors, and StyleCop and the .NET analyzers run on every build.
 
+**Logging** goes through source-generated `[LoggerMessage]` methods, never `logger.LogInformation(...)` directly
+(CA1848 fails the build; tests are exempt). Each project keeps its messages in one class at its root, named after
+the project: `HeatingLog`, `WorkerLog`, `RabbitMqAdapterLog`, … Add a method there and call it as an extension:
+
+```csharp
+[LoggerMessage(LogLevel.Information, "Heating zone {ZoneId} '{Zone}' added")]
+public static partial void ZoneAdded(this ILogger logger, int zoneId, string zone);
+
+logger.ZoneAdded(row.Id, row.Name);
+```
+
 ## URLs
 
 | Service | URL | Login | Notes |
