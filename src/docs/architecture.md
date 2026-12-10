@@ -344,6 +344,7 @@ differs is what they run.
 | `AddHeating()` | ✓ | via `AddHeatingController()` |
 | RabbitMQ | 2 reliable consumers | publisher with reliability |
 | `AddSensorReadingCache()` (HybridCache + Redis) | ✓ | |
+| `AddPolledSensorReadings()` (the poller's readings, in memory) | | ✓ |
 | Controllers, SignalR hub, Problem Details | ✓ | |
 | Health check `HomeAssistant` | | ✓ |
 
@@ -471,7 +472,7 @@ sequenceDiagram
     participant S as HeatingControllerService
     participant Ctl as HeatingController
     participant DB as Postgres
-    participant R as ISensorReader
+    participant R as ISensorReader<br/>(PolledSensorReader)
     participant T as TargetResolver
     participant D as BoilerDecision
     participant SW as ISwitchController
@@ -480,7 +481,10 @@ sequenceDiagram
     S->>Ctl: RunAsync() every 60 s
     Ctl->>DB: settings, levels, active holidays,<br/>zones with sensors and programs,<br/>last zone statuses, boiler status
     Ctl->>R: GetManyAsync(sensors of all zones)
-    R->>HA: read states
+    R->>R: the poller's readings, if younger than 2 polls
+    opt sensors the poller did not read (disabled, or poll failing)
+        R->>HA: read states, one batch
+    end
     Ctl->>Ctl: zone temperature = average of fresh OK readings
     Ctl->>T: Resolve(zone) for each zone
     T-->>Ctl: target, level, source, lead, until
@@ -496,6 +500,13 @@ sequenceDiagram
     end
     Ctl->>DB: save heating_status + heating_zone_status
 ```
+
+The controller does not read Home Assistant again for sensors the poller (`BackgroundWorker`) has just read. In the
+Worker, `AddPolledSensorReadings()` makes `PolledSensorReader` the `ISensorReader`: it serves the poller's last
+readings while they are younger than two poll intervals (60 s), and reads only the other sensors from Home Assistant,
+in one batch. The poller itself gets the reader that goes to Home Assistant, as a keyed service, and stores each poll
+in `LatestSensorReadings`. So the controller sees exactly the values the dashboard shows, checked for plausibility
+once.
 
 If Home Assistant cannot be read or the relay cannot be set, the run throws, nothing is saved, the relay keeps its
 state, and the next run tries again.
