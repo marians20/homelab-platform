@@ -200,6 +200,65 @@ public sealed class HomeAssistantWebSocketClientTests : IAsyncLifetime
         await Assert.ThrowsAsync<ObjectDisposedException>(() => _client.SendCommandAsync("a", Json));
     }
 
+    [Fact]
+    public async Task A_subscription_streams_its_own_events_only()
+    {
+        _server.Results["subscribe_entities"] = "null";
+        await using var events = _client
+            .SubscribeAsync("subscribe_entities", writer => writer.WriteString("extra", "x"))
+            .GetAsyncEnumerator();
+
+        var first = events.MoveNextAsync();
+        await WaitUntil(() => !_server.Current.Commands.IsEmpty);
+        var command = Assert.Single(_server.Current.Commands);
+        Assert.Equal("x", (string)command["extra"]!);
+        var id = (int)command["id"]!;
+        _server.Current.Push($$$"""{"id":{{{id + 1}}},"type":"event","event":{"other":true}}""");
+        _server.Current.Push($$$"""{"id":{{{id}}},"type":"event","event":{"n":1}}""");
+        _server.Current.Push($$$"""{"id":{{{id}}},"type":"event","event":{"n":2}}""");
+
+        Assert.True(await first);
+        Assert.Equal(1, events.Current.GetProperty("n").GetInt32());
+        Assert.True(await events.MoveNextAsync());
+        Assert.Equal(2, events.Current.GetProperty("n").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_dropped_connection_ends_the_subscription_as_transient()
+    {
+        _server.Results["subscribe_entities"] = "null";
+        await using var events = _client.SubscribeAsync("subscribe_entities", _ => { }).GetAsyncEnumerator();
+        var next = events.MoveNextAsync();
+        await WaitUntil(() => !_server.Current.Commands.IsEmpty);
+
+        _server.Current.Close();
+
+        var ex = await Assert.ThrowsAsync<SensorReadException>(async () => await next);
+        Assert.Equal(SensorReadFailure.Transient, ex.Failure);
+    }
+
+    [Fact]
+    public async Task Stopping_a_subscription_unsubscribes()
+    {
+        _server.Results["subscribe_entities"] = "null";
+        _server.Results["unsubscribe_events"] = "null";
+        using var stop = new CancellationTokenSource();
+        var reading = Task.Run(async () =>
+        {
+            await foreach (var _ in _client.SubscribeAsync("subscribe_entities", _ => { }, stop.Token))
+            {
+            }
+        });
+        await WaitUntil(() => _server.Connections.Count > 0 && !_server.Current.Commands.IsEmpty);
+
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading);
+
+        var unsubscribe = _server.Current.Commands.Last();
+        Assert.Equal("unsubscribe_events", (string)unsubscribe["type"]!);
+        Assert.Equal((int)_server.Current.Commands.First()["id"]!, (int)unsubscribe["subscription"]!);
+    }
+
     private static async Task WaitUntil(Func<bool> condition)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));

@@ -100,27 +100,11 @@ internal sealed class HomeAssistantSensorReader(
         await WithSensorId(id, () => client.CallServiceAsync("homeassistant", "update_entity", entityId, cancellationToken));
     }
 
-    /// <summary>Attaches the logical sensor id to failures raised by the client.</summary>
-    private static async Task<T> WithSensorId<T>(SensorId id, Func<Task<T>> call)
-    {
-        try
-        {
-            return await call();
-        }
-        catch (SensorReadException ex) when (ex.SensorId is null)
-        {
-            return Throw.ForSensor<T>(ex, id);
-        }
-    }
-
-    private async Task<string> ResolveEntityIdAsync(SensorId id, CancellationToken cancellationToken) =>
-        (await ResolveEntityIdsAsync([id], cancellationToken))[id];
-
     /// <summary>
     /// Maps every id to its entity id: configuration first, then the extra maps for what is left.
     /// Throws <see cref="SensorReadFailure.NotConfigured"/> for the first id nobody maps.
     /// </summary>
-    private async Task<Dictionary<SensorId, string>> ResolveEntityIdsAsync(
+    internal async Task<Dictionary<SensorId, string>> ResolveEntityIdsAsync(
         IReadOnlyList<SensorId> ids,
         CancellationToken cancellationToken)
     {
@@ -164,4 +148,20 @@ internal sealed class HomeAssistantSensorReader(
 
         return resolved;
     }
+
+    /// <summary>Attaches the logical sensor id to failures raised by the client.</summary>
+    private static async Task<T> WithSensorId<T>(SensorId id, Func<Task<T>> call)
+    {
+        try
+        {
+            return await call();
+        }
+        catch (SensorReadException ex) when (ex.SensorId is null)
+        {
+            return Throw.ForSensor<T>(ex, id);
+        }
+    }
+
+    private async Task<string> ResolveEntityIdAsync(SensorId id, CancellationToken cancellationToken) =>
+        (await ResolveEntityIdsAsync([id], cancellationToken))[id];
 }

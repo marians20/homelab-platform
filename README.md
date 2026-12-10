@@ -156,7 +156,7 @@ an environment variable, using `__` for nesting (e.g. `Observability__SeqUrl`).
 | `HomeAssistant` | Base URL, token (`${HOME_ASSISTANT_API_KEY}`), timeouts, retries, optional logical sensor → entity id map |
 | `ConnectionStrings:Postgres` | The database. Docker Compose builds it from `.env`; locally it is a user secret |
 | `ConnectionStrings:Redis` (Api) | Where the latest sensor readings are cached (`redis:6379` in Docker). Not set: they are cached in memory only |
-| `SensorPolling` (Worker) | Poll interval, and whether to log every device at startup |
+| `SensorPolling` (Worker) | Poll interval (default 300 s: changes are pushed, the poll is a safety net), and whether to log every device at startup |
 | `ActuatorDiscovery` (Worker) | `IntervalMinutes` between two switch discovery runs (default 60) |
 | `HeatingController` (Worker) | `IntervalSeconds` between two heating controller runs (default 60) |
 | `SensorDiscovery` (Worker) | `IntervalMinutes` between two discovery runs (default 60) |
@@ -175,7 +175,7 @@ through the public hostname (see `.env.example`).
 
 - **Logs**: Api and Worker → OTLP → collector → **Loki** (Grafana) and **Seq**, both with the same events. An event
   logged during a request or a message carries its trace id, so a log line leads to its trace and back (see below).
-  The Worker logs each polled value at Debug, so set `Serilog:MinimumLevel:Override:Worker` to `Debug` to see them.
+  The Worker logs each reading it publishes at Debug, so set `Serilog:MinimumLevel:Override:Worker` to `Debug` to see them.
   Polly logs only retries and failures (`Polly` is at `Warning`), not every call.
 - **Metrics**: Api and Worker → OTLP → collector → Prometheus → Grafana. The **Homelab services** dashboard
   covers incoming requests, outgoing HTTP calls and the .NET runtime.

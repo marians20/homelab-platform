@@ -1,32 +1,25 @@
 using HomeAssistantBridge.Abstractions;
-using Messaging.Sensors;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
-using RabbitMqAdapter;
 using SensorCatalog;
-using Worker.Mappers;
 using Worker.Sensors;
 
 namespace Worker;
 
 /// <summary>
-/// Periodically reads the enabled sensors of the catalog through <see cref="ISensorReader"/>, logs them, and publishes a
-/// <see cref="SensorReadingMessage"/> per reading plus a <see cref="SensorStatusChangedMessage"/> when a sensor's
-/// status changes. It reads Home Assistant directly, and keeps what it read in <see cref="LatestSensorReadings"/> for the
-/// Worker's other services.
+/// Periodically reads the enabled sensors of the catalog from Home Assistant and hands the readings to
+/// <see cref="SensorReadingPublisher"/>. <see cref="SensorWatcher"/> publishes changes as they happen; this poll is the
+/// safety net for changes missed while its connection was down, so it runs every 5 minutes by default.
 /// </summary>
 internal sealed class BackgroundWorker(
     [FromKeyedServices(PolledSensorReader.HomeAssistantKey)] ISensorReader sensorReader,
-    LatestSensorReadings latestReadings,
     ISensorCatalog sensorCatalog,
     IDeviceCatalog deviceCatalog,
     HealthCheckService healthChecks,
-    IMessagePublisher publisher,
+    SensorReadingPublisher readingPublisher,
     IOptions<SensorPollingOptions> options,
     ILogger<BackgroundWorker> logger) : BackgroundService
 {
-    private readonly SensorStatusTracker _statuses = new();
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await LogHealthAsync(stoppingToken);
@@ -58,20 +51,7 @@ internal sealed class BackgroundWorker(
             }
 
             var readings = await sensorReader.GetManyAsync(sensors, stoppingToken);
-            latestReadings.Remember(readings);
-
-            foreach (var reading in readings)
-            {
-                logger.SensorPolled(
-                    reading.Id,
-                    reading.RawValue,
-                    reading.Unit,
-                    reading.Status,
-                    reading.Estimated ? ", estimated" : string.Empty,
-                    reading.LastChanged);
-
-                await PublishAsync(reading.ToMessage(), stoppingToken);
-            }
+            await readingPublisher.PublishAsync(readings, stoppingToken);
         }
         catch (SensorReadException ex) when (ex.IsTransient)
         {
@@ -131,27 +111,6 @@ internal sealed class BackgroundWorker(
                 name,
                 entry.Status,
                 entry.Description);
-        }
-    }
-
-    private async Task PublishAsync(SensorReadingMessage reading, CancellationToken stoppingToken)
-    {
-        var change = _statuses.ChangeFrom(reading);
-        try
-        {
-            await publisher.PublishSensorReadingAsync(reading, stoppingToken);
-            if (change is not null)
-            {
-                await publisher.PublishSensorStatusChangedAsync(change, stoppingToken);
-            }
-
-            _statuses.Remember(reading);
-        }
-        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
-        {
-            // The broker is unreachable even after the publisher's retries. Readings are periodic, so carry on;
-            // an unpublished status change is published with the next reading.
-            logger.PublishingSensorFailed(ex, reading.SensorId);
         }
     }
 }

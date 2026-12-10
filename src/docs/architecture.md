@@ -123,7 +123,7 @@ flowchart TB
 - **Postgres** holds the catalogs and all heating data. Both hosts apply pending EF Core migrations at startup.
 - **RabbitMQ** carries sensor readings from the Worker to the Api. Nothing else goes through it today.
 - **Redis** holds the Api's cache of the latest reading of each sensor (see [Sensor reading cache](#sensor-reading-cache)).
-  Memory only, no persistence: it is a cache, refilled within one poll.
+  Memory only, no persistence: it is a cache, refilled by the Worker's next poll (5 minutes) or sooner by a change.
 - The **OpenTelemetry Collector** receives logs, traces and metrics and fans them out: logs to **Loki** and **Seq**,
   traces to **Tempo**, metrics to **Prometheus**. **Grafana** shows all three, with links between a log line and its
   trace; Seq has the same logs, for searching by any property.
@@ -353,7 +353,8 @@ differs is what they run.
 | Service | Host | Runs | Does |
 |---|---|---|---|
 | `DatabaseMigrator` | both | once at startup, before the others | Applies pending EF Core migrations |
-| `BackgroundWorker` | Worker | at startup, then every `SensorPolling:IntervalSeconds` (30 s) | Logs health (and optionally every device), polls the enabled sensors, publishes readings and status changes |
+| `SensorWatcher` | Worker | from startup, continuously | Subscribes to state changes of the enabled sensors over Home Assistant's WebSocket and publishes each reading as it changes. Checks the list every minute and subscribes again when it changes; after a dropped connection it watches again in 15 s |
+| `BackgroundWorker` | Worker | at startup, then every `SensorPolling:IntervalSeconds` (300 s) | Logs health (and optionally every device), polls the enabled sensors as a safety net for changes missed while the WebSocket was down, publishes readings and status changes |
 | `SensorDiscoveryService` | Worker | at startup, then every `SensorDiscovery:IntervalMinutes` (60) | Syncs the sensor catalog with Home Assistant |
 | `ActuatorDiscoveryService` | Worker | at startup, then every `ActuatorDiscovery:IntervalMinutes` (60) | Syncs the actuator catalog with Home Assistant |
 | `HeatingControllerService` | Worker | at startup, then every `HeatingController:IntervalSeconds` (60) | Runs the heating controller |
@@ -383,7 +384,8 @@ Controllers hold no logic: they call one module interface and map the result to 
 
 ### Sensor reading cache
 
-The Worker already reads every enabled sensor every 30 s and publishes the result, so the Api does not ask Home
+The Worker already publishes every enabled sensor's reading when it changes, and all of them every 5 minutes, so
+the Api does not ask Home
 Assistant again for the same values. `AddSensorReadingCache()` puts `CachedSensorReader` in front of the Api's
 `ISensorReader`:
 
@@ -397,7 +399,7 @@ flowchart LR
 
 - `SensorReadingCache` wraps `HybridCache`: memory first, then Redis when `ConnectionStrings:Redis` is set. Redis
   keeps the readings across an Api restart, so the first page load after it still makes no Home Assistant call.
-- A reading lives 2 minutes (four polls). If the Worker stops, readings expire and the Api reads Home Assistant
+- A reading lives 10 minutes (two polls). If the Worker stops, readings expire and the Api reads Home Assistant
   itself again, so values are never older than that.
 - History (`GetHistoryAsync`) is not cached: it is a range query that the cache could not answer.
 - The Worker does not use the cache: it is the one producing the readings.
@@ -409,9 +411,9 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     autonumber
-    participant W as Worker<br/>BackgroundWorker
+    participant W as Worker<br/>SensorWatcher
     participant C as SensorCatalog
-    participant R as ISensorReader<br/>(PlausibleSensorReader)
+    participant R as PlausibleSensorReader
     participant HA as Home Assistant
     participant MQ as RabbitMQ<br/>exchange "sensors"
     participant A as Api<br/>SensorReadingBroadcaster
@@ -419,24 +421,29 @@ sequenceDiagram
     participant H as SensorsHub
     participant B as Browser
 
-    loop every 30 s
-        W->>C: GetPolledSensorIdsAsync()
-        C-->>W: enabled, not missing
-        W->>R: GetManyAsync(ids)
-        R->>HA: GET /api/states (or one per sensor)
-        HA-->>R: states
-        R-->>W: readings (glitches replaced, marked Estimated)
+    W->>C: GetPolledSensorIdsAsync()
+    C-->>W: enabled, not missing
+    W->>HA: WebSocket subscribe_entities(their entity ids)
+    loop each change Home Assistant pushes (the current states first)
+        HA-->>W: compressed state change
+        W->>R: plausibility check
+        R-->>W: reading (a glitch replaced, marked Estimated)
         W->>MQ: publish reading.{sensorId}
         opt status changed since last publish
             W->>MQ: publish status.{sensorId}
         end
     end
     MQ->>A: deliver from api.sensor-readings
-    A->>K: SetAsync (lives 2 min)
+    A->>K: SetAsync (lives 10 min)
     A->>H: Clients.All "reading"
     H-->>B: SensorReadingUpdate
     Note over B: React Query cache updated:<br/>card value and open sparklines
 ```
+
+`BackgroundWorker` publishes the same way every 5 minutes, after reading every sensor over REST: that poll catches
+whatever changed while the WebSocket was down. Both go through `SensorReadingPublisher`, which also keeps each
+reading for the heating controller (flow 3). `EntityStates` rebuilds each entity's full state from Home Assistant's
+compressed events: `a` adds entities, `c` carries only what changed, `r` removes one.
 
 One trace covers the publish in the Worker and the delivery in the Api, because RabbitMQ.Client propagates the
 trace context in the message headers.
@@ -501,12 +508,12 @@ sequenceDiagram
     Ctl->>DB: save heating_status + heating_zone_status
 ```
 
-The controller does not read Home Assistant again for sensors the poller (`BackgroundWorker`) has just read. In the
-Worker, `AddPolledSensorReadings()` makes `PolledSensorReader` the `ISensorReader`: it serves the poller's last
-readings while they are younger than two poll intervals (60 s), and reads only the other sensors from Home Assistant,
-in one batch. The poller itself gets the reader that goes to Home Assistant, as a keyed service, and stores each poll
-in `LatestSensorReadings`. So the controller sees exactly the values the dashboard shows, checked for plausibility
-once.
+The controller does not read Home Assistant again for sensors the Worker already watches. In the Worker,
+`AddPolledSensorReadings()` makes `PolledSensorReader` the `ISensorReader`: it serves the last readings the Worker
+published (pushed on a change, or polled) while they were read less than two poll intervals (10 minutes) ago, and
+reads only the other sensors from Home Assistant, in one batch. `SensorReadingPublisher` stores every published
+reading in `LatestSensorReadings`; the poller itself gets the reader that goes to Home Assistant, as a keyed service.
+So the controller sees exactly the values the dashboard shows, checked for plausibility once.
 
 If Home Assistant cannot be read or the relay cannot be set, the run throws, nothing is saved, the relay keeps its
 state, and the next run tries again.
@@ -833,7 +840,7 @@ Api, error codes for any new failure, and an Api test that checks the status and
 - **In-memory state per process.** The plausibility memory (`SensorPlausibility`) and the Worker's status tracker
   are lost on restart and not shared between the Api and the Worker. After a restart the first reading is the new
   baseline. The Api's reading cache is the exception: it is kept in Redis.
-- **Readings in the Api can be up to 2 minutes old.** Normally they are at most one poll (30 s) old, but if the
+- **Readings in the Api can be up to 10 minutes old.** Normally a change arrives within a second, but if the
   Worker stops, the last reading is served until it expires. The cache trusts the Worker: a reading it publishes
   is shown as is.
 - **One Worker.** The heating controller and the pollers assume a single Worker instance; two would both drive the

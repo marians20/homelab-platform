@@ -59,8 +59,8 @@ The first rule that applies wins (`TargetResolver`):
    reading asks for nothing. An implausible reading, such as a `0` glitch, never gets here: the sensor's last good
    value stands in for it for a while, then the sensor counts as unavailable (see
    [HomeAssistantBridge](../HomeAssistantBridge/README.md#implausible-readings)).
-   In the Worker the readings are the sensor poller's latest ones, at most two polls (60 s) old, so a run reads
-   Home Assistant only for zone sensors the poller does not read, such as disabled ones (see
+   In the Worker the readings are the latest ones the Worker published, pushed on every change and polled every
+   5 minutes, so a run reads Home Assistant only for zone sensors the Worker does not watch, such as disabled ones (see
    [One heating controller run](../../docs/architecture.md#3-one-heating-controller-run)).
 2. **Targets**, as above.
 3. **Who asks for heat:**

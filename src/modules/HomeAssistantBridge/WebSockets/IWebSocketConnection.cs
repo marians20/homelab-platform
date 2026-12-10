@@ -23,6 +23,8 @@ internal sealed class ClientWebSocketConnectionFactory : IWebSocketConnectionFac
     {
         var socket = new ClientWebSocket();
         socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(30);
+        // Without a pong in time the connection counts as dead, so a subscription fails instead of waiting forever.
+        socket.Options.KeepAliveTimeout = TimeSpan.FromSeconds(30);
         try
         {
             await socket.ConnectAsync(uri, cancellationToken);

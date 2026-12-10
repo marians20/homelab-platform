@@ -30,6 +30,9 @@ internal static partial class HomeAssistantBridgeLog
     [LoggerMessage(LogLevel.Warning, "Home Assistant WebSocket connection ended: {Reason}")]
     public static partial void WebSocketEnded(this ILogger logger, string reason);
 
+    [LoggerMessage(LogLevel.Debug, "Home Assistant WebSocket subscription {SubscriptionId} could not be ended: {Message}")]
+    public static partial void WebSocketUnsubscribeFailed(this ILogger logger, int subscriptionId, string message);
+
     [LoggerMessage(LogLevel.Debug, "Ignoring Home Assistant WebSocket message of type {Type}")]
     public static partial void WebSocketMessageIgnored(this ILogger logger, string? type);
 
