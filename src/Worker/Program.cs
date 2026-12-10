@@ -9,6 +9,7 @@ using RabbitMqAdapter;
 using RabbitMqAdapter.Reliability;
 using SensorCatalog;
 using Worker;
+using Worker.Sensors;
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Configuration.AddEnvironmentPlaceholders();
@@ -18,6 +19,7 @@ builder.AddMetrics();
 builder.AddTracing();
 
 builder.Services.AddHomeAssistantBridge();
+builder.Services.AddPolledSensorReadings();
 builder.Services.AddPersistence(builder.Configuration);
 builder.Services.AddSensorDiscovery();
 builder.Services.AddActuatorDiscovery();

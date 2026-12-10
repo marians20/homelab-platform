@@ -5,16 +5,19 @@ using Microsoft.Extensions.Options;
 using RabbitMqAdapter;
 using SensorCatalog;
 using Worker.Mappers;
+using Worker.Sensors;
 
 namespace Worker;
 
 /// <summary>
 /// Periodically reads the enabled sensors of the catalog through <see cref="ISensorReader"/>, logs them, and publishes a
 /// <see cref="SensorReadingMessage"/> per reading plus a <see cref="SensorStatusChangedMessage"/> when a sensor's
-/// status changes.
+/// status changes. It reads Home Assistant directly, and keeps what it read in <see cref="LatestSensorReadings"/> for the
+/// Worker's other services.
 /// </summary>
-public class BackgroundWorker(
-    ISensorReader sensorReader,
+internal sealed class BackgroundWorker(
+    [FromKeyedServices(PolledSensorReader.HomeAssistantKey)] ISensorReader sensorReader,
+    LatestSensorReadings latestReadings,
     ISensorCatalog sensorCatalog,
     IDeviceCatalog deviceCatalog,
     HealthCheckService healthChecks,
@@ -54,7 +57,10 @@ public class BackgroundWorker(
                 return;
             }
 
-            foreach (var reading in await sensorReader.GetManyAsync(sensors, stoppingToken))
+            var readings = await sensorReader.GetManyAsync(sensors, stoppingToken);
+            latestReadings.Remember(readings);
+
+            foreach (var reading in readings)
             {
                 logger.SensorPolled(
                     reading.Id,
