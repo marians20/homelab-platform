@@ -59,6 +59,9 @@ cp .env.example .env      # then fill in the passwords and HOME_ASSISTANT_API_KE
 docker compose up -d --build
 ```
 
+Keep `--build` after pulling or changing code: without it, Docker Compose restarts the Api and Worker from their old
+images.
+
 Open the dashboard at http://localhost:8080, Swagger at http://localhost:5080/swagger and Grafana at
 http://localhost:3000. All URLs are in the
 [table below](#urls).
