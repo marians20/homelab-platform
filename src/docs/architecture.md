@@ -118,7 +118,7 @@ flowchart TB
 ```
 
 - **nginx** in the frontend container serves the built app and proxies `/api/` and `/hubs/` to the Api, so the
-  browser sees one origin and needs no CORS. The Vite dev server (`:5173`) is the only origin listed in
+  browser sees one origin and needs no CORS. It gzips text responses, the Api's JSON included. The Vite dev server (`:5173`) is the only origin listed in
   `Cors:AllowedOrigins`.
 - **Postgres** holds the catalogs and all heating data. Both hosts apply pending EF Core migrations at startup.
 - **RabbitMQ** carries sensor readings from the Worker to the Api. Nothing else goes through it today.
@@ -849,4 +849,3 @@ Api, error codes for any new failure, and an Api test that checks the status and
   before scaling out.
 - **Only temperature sensors** are catalogued, and only `switch.*` entities are actuators.
 - **No authentication** on the Api: it is meant for the home network only, behind the router.
-- The Api still has the template `/weatherforecast` endpoint in `Program.cs`.
