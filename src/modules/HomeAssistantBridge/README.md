@@ -407,6 +407,7 @@ sensor.
 - **Polling only.** For near-real-time changes, the WebSocket client could subscribe to
   `state_changed` events (`subscribe_events`) and feed a separate push-style port. It currently
   ignores events.
-- **No caching.** If several consumers poll the same sensors, a short-lived cache decorator around
-  `ISensorReader` would cut requests.
+- **No caching here.** The bridge always asks Home Assistant. The Api puts its own cache in front of
+  `ISensorReader` (`CachedSensorReader`, fed by the Worker's readings); see
+  [Sensor reading cache](../../docs/architecture.md#sensor-reading-cache).
 - **One entity per history call.** History for several sensors at once would need a bulk variant.
