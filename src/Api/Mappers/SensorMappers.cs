@@ -23,6 +23,38 @@ internal static class SensorMappers
             sensor.Reading?.LastChanged,
             sensor.Reading?.Estimated ?? false);
 
+    public static SensorReading ToReading(this SensorReadingMessage message) =>
+        new(
+            message.SensorId,
+            message.RawValue,
+            message.NumericValue,
+            message.Unit,
+            message.Status switch
+            {
+                SensorState.Ok => SensorStatus.Ok,
+                SensorState.Unavailable => SensorStatus.Unavailable,
+                _ => SensorStatus.Unknown,
+            },
+            message.LastChanged,
+            message.LastUpdated,
+            message.Estimated);
+
+    public static SensorReadingMessage ToMessage(this SensorReading reading) =>
+        new(
+            reading.Id.Value,
+            reading.RawValue,
+            reading.NumericValue,
+            reading.Unit,
+            reading.Status switch
+            {
+                SensorStatus.Ok => SensorState.Ok,
+                SensorStatus.Unavailable => SensorState.Unavailable,
+                _ => SensorState.Unknown,
+            },
+            reading.LastChanged,
+            reading.LastUpdated,
+            reading.Estimated);
+
     public static SensorReadingUpdate ToUpdate(this SensorReadingMessage message) =>
         new(
             message.SensorId,

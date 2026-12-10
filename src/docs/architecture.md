@@ -86,6 +86,7 @@ flowchart TB
         worker["worker"]
         postgres[("postgres<br/>:5432")]
         rabbit[["rabbitmq<br/>:5672 / :15672"]]
+        redis[("redis<br/>latest readings")]
         seq["seq<br/>logs :5341"]
         loki["loki<br/>logs"]
         otel["otel-collector<br/>:4317 / :4318"]
@@ -102,6 +103,7 @@ flowchart TB
     worker --> postgres
     worker -- "publish sensors exchange" --> rabbit
     rabbit -- "consume api.* queues" --> api
+    api --> redis
     api --> ha
     worker --> ha
     api -- OTLP --> otel
@@ -120,6 +122,8 @@ flowchart TB
   `Cors:AllowedOrigins`.
 - **Postgres** holds the catalogs and all heating data. Both hosts apply pending EF Core migrations at startup.
 - **RabbitMQ** carries sensor readings from the Worker to the Api. Nothing else goes through it today.
+- **Redis** holds the Api's cache of the latest reading of each sensor (see [Sensor reading cache](#sensor-reading-cache)).
+  Memory only, no persistence: it is a cache, refilled within one poll.
 - The **OpenTelemetry Collector** receives logs, traces and metrics and fans them out: logs to **Loki** and **Seq**,
   traces to **Tempo**, metrics to **Prometheus**. **Grafana** shows all three, with links between a log line and its
   trace; Seq has the same logs, for searching by any property.
@@ -281,7 +285,8 @@ The temperature sensors the platform knows about, kept in `temperature_sensors`.
 - `ISensorCatalog.DiscoverAsync` lists Home Assistant's devices (`IDeviceCatalog`), keeps the temperature
   entities, adds new ones as **enabled**, and flags the ones that disappeared as **missing** (never deletes them,
   because heating zones refer to them).
-- `ListAsync` returns the catalog with current values (through `ISensorReader`); `GetPolledSensorIdsAsync` returns
+- `ListAsync` returns the catalog with current values (through `ISensorReader`, which in the Api is served from the
+  [sensor reading cache](#sensor-reading-cache)); `GetPolledSensorIdsAsync` returns
   what the Worker should poll: enabled and not missing.
 - `CatalogSensorEntityMap` is an `ISensorEntityMap`, so every discovered sensor can be read by its logical id
   without being configured by hand.
@@ -338,6 +343,7 @@ differs is what they run.
 | `AddActuators()` | ✓ | via `AddActuatorDiscovery()` |
 | `AddHeating()` | ✓ | via `AddHeatingController()` |
 | RabbitMQ | 2 reliable consumers | publisher with reliability |
+| `AddSensorReadingCache()` (HybridCache + Redis) | ✓ | |
 | Controllers, SignalR hub, Problem Details | ✓ | |
 | Health check `HomeAssistant` | | ✓ |
 
@@ -350,7 +356,7 @@ differs is what they run.
 | `SensorDiscoveryService` | Worker | at startup, then every `SensorDiscovery:IntervalMinutes` (60) | Syncs the sensor catalog with Home Assistant |
 | `ActuatorDiscoveryService` | Worker | at startup, then every `ActuatorDiscovery:IntervalMinutes` (60) | Syncs the actuator catalog with Home Assistant |
 | `HeatingControllerService` | Worker | at startup, then every `HeatingController:IntervalSeconds` (60) | Runs the heating controller |
-| `RabbitMqConsumer<SensorReadingMessage, …>` | Api | per message | Pushes the reading to browsers over SignalR |
+| `RabbitMqConsumer<SensorReadingMessage, …>` | Api | per message | Caches the reading, and pushes it to browsers over SignalR |
 | `RabbitMqConsumer<SensorStatusChangedMessage, …>` | Api | per message | Logs the status change |
 
 Every loop catches its own failures and tries again on the next tick: Home Assistant or the database being down
@@ -374,6 +380,27 @@ All routes are under `/api/v1`. Swagger UI is at `/swagger`, the OpenAPI documen
 Controllers hold no logic: they call one module interface and map the result to a response model
 (`Api/Mappers`, `Api/Models`).
 
+### Sensor reading cache
+
+The Worker already reads every enabled sensor every 30 s and publishes the result, so the Api does not ask Home
+Assistant again for the same values. `AddSensorReadingCache()` puts `CachedSensorReader` in front of the Api's
+`ISensorReader`:
+
+```mermaid
+flowchart LR
+    msg[SensorReadingMessage] --> bc[SensorReadingBroadcaster] -- SetAsync --> cache[(SensorReadingCache<br/>memory, then Redis)]
+    req["GET sensors<br/>(and every current reading in the Api)"] --> cr[CachedSensorReader] -- FindAsync per sensor --> cache
+    cr -- "only the misses, one batch" --> inner[PlausibleSensorReader] --> ha[(Home Assistant)]
+    inner -. cached too .-> cache
+```
+
+- `SensorReadingCache` wraps `HybridCache`: memory first, then Redis when `ConnectionStrings:Redis` is set. Redis
+  keeps the readings across an Api restart, so the first page load after it still makes no Home Assistant call.
+- A reading lives 2 minutes (four polls). If the Worker stops, readings expire and the Api reads Home Assistant
+  itself again, so values are never older than that.
+- History (`GetHistoryAsync`) is not cached: it is a range query that the cache could not answer.
+- The Worker does not use the cache: it is the one producing the readings.
+
 ## Key flows
 
 ### 1. A sensor reading, from Home Assistant to the dashboard
@@ -387,6 +414,7 @@ sequenceDiagram
     participant HA as Home Assistant
     participant MQ as RabbitMQ<br/>exchange "sensors"
     participant A as Api<br/>SensorReadingBroadcaster
+    participant K as SensorReadingCache<br/>(memory + Redis)
     participant H as SensorsHub
     participant B as Browser
 
@@ -403,6 +431,7 @@ sequenceDiagram
         end
     end
     MQ->>A: deliver from api.sensor-readings
+    A->>K: SetAsync (lives 2 min)
     A->>H: Clients.All "reading"
     H-->>B: SensorReadingUpdate
     Note over B: React Query cache updated:<br/>card value and open sparklines
@@ -410,6 +439,9 @@ sequenceDiagram
 
 One trace covers the publish in the Worker and the delivery in the Api, because RabbitMQ.Client propagates the
 trace context in the message headers.
+
+When the dashboard loads, `GET sensors` reads the values from that cache, not from Home Assistant (see
+[Sensor reading cache](#sensor-reading-cache)).
 
 ### 2. Catching an implausible reading
 
@@ -622,7 +654,7 @@ flowchart LR
     worker[Worker] -- "reading.{sensorId}<br/>status.{sensorId}" --> ex{{"exchange: sensors<br/>(topic, durable)"}}
     ex -- "reading.#" --> q1[api.sensor-readings]
     ex -- "status.#" --> q2[api.sensor-status]
-    q1 --> api1[SensorReadingBroadcaster]
+    q1 --> api1["SensorReadingBroadcaster<br/>caches, then pushes over SignalR"]
     q2 --> api2[SensorStatusChangedLogger]
     api1 -. "fails" .-> r1[api.sensor-readings.retry<br/>TTL 30 s]
     r1 -. "expires" .-> q1
@@ -742,7 +774,7 @@ React 19, Material UI, React Router, TanStack Query and the SignalR client, buil
 | Adapter | `HomeAssistantBridge.Tests` | Fake `HttpMessageHandler` and fake WebSocket connection: no Home Assistant needed |
 | Module + database | `SensorCatalog.Tests`, `Actuators.Tests`, `Heating.Tests` | Real Postgres in Testcontainers, fake Home Assistant behind the abstractions |
 | Messaging | `RabbitMqAdapter.Tests`, `RabbitMqAdapter.Reliability.Tests` | Real RabbitMQ in Testcontainers |
-| Api | `Api.Tests` | `WebApplicationFactory` with fake module services; checks routes, status codes, Problem Details codes, the SignalR hub, and every error catalog (`ErrorCatalogTests`) |
+| Api | `Api.Tests` | `WebApplicationFactory` with fake module services; checks routes, status codes, Problem Details codes, the SignalR hub, and every error catalog (`ErrorCatalogTests`). `CachedSensorReaderTests` runs the reading cache on a real in-memory `HybridCache` |
 | Frontend | `frontend/src/**/*.test.ts(x)` | Vitest + Testing Library |
 
 Run `dotnet test HomelabPlatform.slnx` from `src/` (Docker must be running) and `npm test` in `frontend/`.
@@ -789,7 +821,10 @@ Api, error codes for any new failure, and an Api test that checks the status and
 
 - **In-memory state per process.** The plausibility memory (`SensorPlausibility`) and the Worker's status tracker
   are lost on restart and not shared between the Api and the Worker. After a restart the first reading is the new
-  baseline.
+  baseline. The Api's reading cache is the exception: it is kept in Redis.
+- **Readings in the Api can be up to 2 minutes old.** Normally they are at most one poll (30 s) old, but if the
+  Worker stops, the last reading is served until it expires. The cache trusts the Worker: a reading it publishes
+  is shown as is.
 - **One Worker.** The heating controller and the pollers assume a single Worker instance; two would both drive the
   relay.
 - **Both hosts migrate the database** at startup. Fine for one Api and one Worker; deploy migrations separately

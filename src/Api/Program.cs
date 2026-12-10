@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Actuators;
+using Api.Caching;
 using Api.ErrorHandling;
 using Api.Hubs;
 using Api.Messaging;
@@ -37,6 +38,7 @@ builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy
     .AllowCredentials()));
 builder.Services.AddExceptionHandler<CodedExceptionHandler>();
 builder.Services.AddHomeAssistantBridge();
+builder.Services.AddSensorReadingCache(builder.Configuration);
 builder.Services.AddPersistence(builder.Configuration);
 builder.Services.AddSensorCatalog();
 builder.Services.AddActuators();

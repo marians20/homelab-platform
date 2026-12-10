@@ -26,6 +26,14 @@ services:
       timeout: 3s
       retries: 10
 
+  # Cache of the Api's latest sensor readings. Memory only: after a restart the Worker refills it within 30 s.
+  redis:
+    image: redis:8.12.2-alpine
+    container_name: homelab-redis   # "redis" is taken on this host by an unrelated container
+    logging: *logging
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "32mb", "--maxmemory-policy", "allkeys-lru"]
+
   rabbitmq:
     image: rabbitmq:4-management
     container_name: rabbitmq
@@ -133,6 +141,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_started
+      redis:
+        condition: service_started
       seq:
         condition: service_started
       otel-collector:
@@ -142,6 +152,7 @@ services:
       # Set HOME_ASSISTANT_URL in .env to reach Home Assistant on the LAN instead of through the public hostname.
       HomeAssistant__BaseUrl: ${HOME_ASSISTANT_URL:-https://manunu.go.ro}
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      ConnectionStrings__Redis: redis:6379
       RabbitMq__Host: rabbitmq
       RabbitMq__UserName: ${RABBITMQ_USER}
       RabbitMq__Password: ${RABBITMQ_PASSWORD}

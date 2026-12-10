@@ -12,7 +12,10 @@ instead of a hand-written list in `appsettings.json`.
   - A known sensor gets its name, area and unit refreshed, and `LastSeenAt` set.
   - A sensor no longer found is flagged **missing**, never deleted. The flag clears when it comes back.
   - `Enabled` is never changed by discovery, so a sensor you disabled stays disabled.
-- **Listing** (`ListAsync`) returns every sensor with its current reading. Missing sensors carry no reading.
+- **Listing** (`ListAsync`) returns every sensor with its current reading, through `ISensorReader`. Missing
+  sensors carry no reading. In the Api the readings come from its cache of the Worker's readings, so listing
+  normally makes no Home Assistant call (see
+  [Sensor reading cache](../../docs/architecture.md#sensor-reading-cache)).
 - **Polling list** (`GetPolledSensorIdsAsync`) returns the enabled sensors that are not missing. The Worker
   reads it on every poll, so changes apply at the next interval.
 - **Entity map**: registers an `ISensorEntityMap` (see HomeAssistantBridge), so `ISensorReader` can read
