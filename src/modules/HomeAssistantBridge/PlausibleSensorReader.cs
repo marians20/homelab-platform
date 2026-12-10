@@ -45,22 +45,7 @@ internal sealed class PlausibleSensorReader(
         CancellationToken cancellationToken = default) =>
         inner.GetHistoryAsync(id, from, to, cancellationToken);
 
-    private static double? Median(IReadOnlyList<HistoryPoint> points)
-    {
-        var values = points.Where(p => p.Status == SensorStatus.Ok && p.NumericValue is not null)
-            .Select(p => p.NumericValue!.Value)
-            .Order()
-            .ToList();
-        if (values.Count == 0)
-        {
-            return null;
-        }
-
-        var middle = values.Count / 2;
-        return values.Count % 2 == 1 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
-    }
-
-    private async Task<IReadOnlyList<SensorReading>> CheckAsync(
+    internal async Task<IReadOnlyList<SensorReading>> CheckAsync(
         IReadOnlyList<SensorReading> readings,
         CancellationToken cancellationToken)
     {
@@ -105,6 +90,21 @@ internal sealed class PlausibleSensorReader(
         }
 
         return settled;
+    }
+
+    private static double? Median(IReadOnlyList<HistoryPoint> points)
+    {
+        var values = points.Where(p => p.Status == SensorStatus.Ok && p.NumericValue is not null)
+            .Select(p => p.NumericValue!.Value)
+            .Order()
+            .ToList();
+        if (values.Count == 0)
+        {
+            return null;
+        }
+
+        var middle = values.Count / 2;
+        return values.Count % 2 == 1 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
     }
 
     /// <summary>Gives sensors without a recent good value the median of their history as reference.</summary>

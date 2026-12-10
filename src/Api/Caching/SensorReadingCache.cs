@@ -10,10 +10,10 @@ namespace Api.Caching;
 public sealed class SensorReadingCache(HybridCache cache)
 {
     /// <summary>
-    /// How long a reading is served. The Worker publishes every sensor every 30 s, so a reading older than this
-    /// means the Worker has stopped, and Home Assistant is asked instead.
+    /// How long a reading is served. The Worker publishes a sensor when it changes, and every sensor at each 5-minute
+    /// poll, so a reading older than two polls means the Worker has stopped, and Home Assistant is asked instead.
     /// </summary>
-    public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(2);
+    public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
 
     private static readonly HybridCacheEntryOptions Write = new()
     {

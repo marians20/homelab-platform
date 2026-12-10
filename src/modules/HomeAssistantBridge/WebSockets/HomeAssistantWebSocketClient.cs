@@ -1,8 +1,10 @@
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using System.Threading.Channels;
 using HomeAssistantBridge.Abstractions;
 using HomeAssistantBridge.Errors;
 using Microsoft.Extensions.Logging;
@@ -12,13 +14,14 @@ namespace HomeAssistantBridge.WebSockets;
 
 /// <summary>
 /// Client for the Home Assistant WebSocket API (<c>/api/websocket</c>), used for commands the REST API
-/// does not offer, such as the device registry.
+/// does not offer, such as the device registry, and for subscriptions to state changes.
 /// </summary>
 /// <remarks>
 /// <para>
 /// One connection is shared by all callers. It is opened and authenticated on the first command and
 /// re-opened on the next command after it drops. Commands may run concurrently: each gets a unique,
-/// increasing id (as Home Assistant requires) and a background loop routes every result back to its caller.
+/// increasing id (as Home Assistant requires) and a background loop routes every result back to its caller,
+/// and every event to the subscription it belongs to.
 /// </para>
 /// <para>
 /// Every failure is surfaced as <see cref="SensorReadException"/>; caller cancellation stays an
@@ -53,7 +56,7 @@ internal sealed class HomeAssistantWebSocketClient(
         try
         {
             var session = await EnsureConnectedAsync(timeout.Token);
-            var result = await ExecuteAsync(session, type, timeout.Token);
+            var (_, result) = await ExecuteAsync(session, type, writeFields: null, events: null, timeout.Token);
 
             return result.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
                 ? Throw.EmptyCommandResult<T>(type)
@@ -70,6 +73,42 @@ internal sealed class HomeAssistantWebSocketClient(
         catch (JsonException ex)
         {
             return Throw.MalformedJson<T>(type, ex);
+        }
+    }
+
+    /// <summary>
+    /// Sends a subscription command (such as <c>subscribe_entities</c>) and streams the <c>event</c> of every message
+    /// Home Assistant sends for it. Stopping the enumeration ends the subscription.
+    /// </summary>
+    /// <param name="type">The command type.</param>
+    /// <param name="writeFields">Writes the command's fields besides <c>id</c> and <c>type</c>.</param>
+    /// <param name="cancellationToken">Stops the stream.</param>
+    /// <returns>The events, as long as the connection lasts.</returns>
+    /// <exception cref="SensorReadException">
+    /// Home Assistant refused the subscription, or the connection dropped (<see cref="SensorReadFailure.Transient"/>):
+    /// subscribe again.
+    /// </exception>
+    public async IAsyncEnumerable<JsonElement> SubscribeAsync(
+        string type,
+        Action<Utf8JsonWriter> writeFields,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(type);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var events = Channel.CreateUnbounded<JsonElement>(new UnboundedChannelOptions { SingleReader = true });
+        var (session, id) = await StartSubscriptionAsync(type, writeFields, events, cancellationToken);
+        try
+        {
+            await foreach (var message in events.Reader.ReadAllAsync(cancellationToken))
+            {
+                yield return message;
+            }
+        }
+        finally
+        {
+            session.Subscriptions.TryRemove(id, out _);
+            await UnsubscribeAsync(session, id);
         }
     }
 
@@ -151,7 +190,65 @@ internal sealed class HomeAssistantWebSocketClient(
         return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
-    private async Task<JsonElement> ExecuteAsync(Session session, string type, CancellationToken cancellationToken)
+    private async Task<(Session Session, int Id)> StartSubscriptionAsync(
+        string type,
+        Action<Utf8JsonWriter> writeFields,
+        Channel<JsonElement> events,
+        CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(options.Value.TimeoutSeconds));
+
+        try
+        {
+            var session = await EnsureConnectedAsync(timeout.Token);
+            var (id, _) = await ExecuteAsync(session, type, writeFields, events, timeout.Token);
+            return (session, id);
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Throw.CommandTimedOut<(Session, int)>(type, options.Value.TimeoutSeconds, ex);
+        }
+        catch (WebSocketException ex)
+        {
+            return Throw.WebSocketFailed<(Session, int)>(ex);
+        }
+    }
+
+    private async Task UnsubscribeAsync(Session session, int subscriptionId)
+    {
+        if (session.IsClosed || _disposed)
+        {
+            return;
+        }
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(options.Value.TimeoutSeconds));
+        try
+        {
+            await ExecuteAsync(
+                session,
+                "unsubscribe_events",
+                writer => writer.WriteNumber("subscription", subscriptionId),
+                events: null,
+                timeout.Token);
+        }
+        catch (Exception ex) when (ex is SensorReadException or OperationCanceledException or WebSocketException)
+        {
+            // Home Assistant drops the subscription with the connection anyway.
+            logger.WebSocketUnsubscribeFailed(subscriptionId, ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Sends one command and waits for its result. With <paramref name="events"/>, the command's events are routed there
+    /// from before it is sent, so none is missed.
+    /// </summary>
+    private async Task<(int Id, JsonElement Result)> ExecuteAsync(
+        Session session,
+        string type,
+        Action<Utf8JsonWriter>? writeFields,
+        Channel<JsonElement>? events,
+        CancellationToken cancellationToken)
     {
         var pending = new PendingCommand(type);
         int id;
@@ -162,11 +259,16 @@ internal sealed class HomeAssistantWebSocketClient(
         {
             id = ++_lastId;
             session.Pending[id] = pending;
+            if (events is not null)
+            {
+                session.Subscriptions[id] = events;
+            }
 
             // The receive loop may have drained Pending just before we added to it.
             if (session.IsClosed)
             {
                 session.Pending.TryRemove(id, out _);
+                session.Subscriptions.TryRemove(id, out _);
                 Throw.ConnectionClosedRetry();
             }
 
@@ -176,12 +278,14 @@ internal sealed class HomeAssistantWebSocketClient(
                 {
                     writer.WriteNumber("id", id);
                     writer.WriteString("type", type);
+                    writeFields?.Invoke(writer);
                 });
                 await session.Connection.SendAsync(command, cancellationToken);
             }
             catch
             {
                 session.Pending.TryRemove(id, out _);
+                session.Subscriptions.TryRemove(id, out _);
                 throw;
             }
         }
@@ -192,7 +296,12 @@ internal sealed class HomeAssistantWebSocketClient(
 
         try
         {
-            return await pending.Completion.Task.WaitAsync(cancellationToken);
+            return (id, await pending.Completion.Task.WaitAsync(cancellationToken));
+        }
+        catch
+        {
+            session.Subscriptions.TryRemove(id, out _);
+            throw;
         }
         finally
         {
@@ -306,6 +415,14 @@ internal sealed class HomeAssistantWebSocketClient(
             }
         }
 
+        foreach (var id in session.Subscriptions.Keys)
+        {
+            if (session.Subscriptions.TryRemove(id, out var events))
+            {
+                events.Writer.TryComplete(failure);
+            }
+        }
+
         if (!stopToken.IsCancellationRequested)
         {
             logger.WebSocketEnded(failure.Message);
@@ -342,8 +459,15 @@ internal sealed class HomeAssistantWebSocketClient(
                     // Caller already gave up (timeout/cancellation).
                     break;
 
+                case "event" when root.TryGetProperty("id", out var eventId)
+                                  && eventId.TryGetInt32(out var subscriptionId)
+                                  && session.Subscriptions.TryGetValue(subscriptionId, out var events)
+                                  && root.TryGetProperty("event", out var payload):
+                    events.Writer.TryWrite(payload.Clone());
+                    break;
+
                 default:
-                    // Events and pongs: nothing subscribes yet.
+                    // Pongs, and events of a subscription that has just ended.
                     logger.WebSocketMessageIgnored(GetString(root, "type"));
                     break;
             }
@@ -360,7 +484,7 @@ internal sealed class HomeAssistantWebSocketClient(
             new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    /// <summary>One authenticated connection and the commands waiting for results on it.</summary>
+    /// <summary>One authenticated connection, the commands waiting for results on it, and its subscriptions.</summary>
     private sealed class Session(IWebSocketConnection connection)
     {
         private readonly CancellationTokenSource _stop = new();
@@ -377,6 +501,8 @@ internal sealed class HomeAssistantWebSocketClient(
         public IWebSocketConnection Connection { get; } = connection;
 
         public ConcurrentDictionary<int, PendingCommand> Pending { get; } = new();
+
+        public ConcurrentDictionary<int, Channel<JsonElement>> Subscriptions { get; } = new();
 
         public void Start(Func<Session, CancellationToken, Task> receiveLoop) =>
             _receiveLoop = Task.Run(() => receiveLoop(this, _stop.Token));

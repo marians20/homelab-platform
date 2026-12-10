@@ -1,16 +1,17 @@
 # HomeAssistantBridge
 
-Reads sensors from [Home Assistant](https://www.home-assistant.io/) through its REST API, and lists
-its devices through its WebSocket API. It is a secondary (driven) adapter: the application depends only
-on the `ISensorReader` and `IDeviceCatalog` ports and never sees HTTP, WebSockets or Home Assistant types.
+Reads sensors from [Home Assistant](https://www.home-assistant.io/) through its REST API, watches them for changes
+and lists its devices through its WebSocket API. It is a secondary (driven) adapter: the application depends only
+on the `ISensorReader`, `ISensorReadingStream` and `IDeviceCatalog` ports and never sees HTTP, WebSockets or Home
+Assistant types.
 
 ```
-Core / Worker / Api ──► ISensorReader            IDeviceCatalog      (HomeAssistantBridge.Abstractions)
-                              ▲                        ▲
-                              │ implements             │ implements
-                HomeAssistantSensorReader   HomeAssistantDeviceCatalog   (HomeAssistantBridge)
-                              │                        │
-                     HomeAssistantClient    HomeAssistantWebSocketClient
+Core / Worker / Api ──► ISensorReader      ISensorReadingStream      IDeviceCatalog     (HomeAssistantBridge.Abstractions)
+                              ▲                    ▲                     ▲
+                              │ implements         │ implements          │ implements
+                HomeAssistantSensorReader  HomeAssistantSensorStream  HomeAssistantDeviceCatalog   (HomeAssistantBridge)
+                              │                    └──────────┬──────────┘
+                     HomeAssistantClient           HomeAssistantWebSocketClient
                               │ HTTPS                  │ WSS
                               ▼                        ▼
                   Home Assistant /api/...    Home Assistant /api/websocket
@@ -18,7 +19,7 @@ Core / Worker / Api ──► ISensorReader            IDeviceCatalog      (Home
 
 | Project | Contains | Who references it |
 |---|---|---|
-| `HomeAssistantBridge.Abstractions` | `ISensorReader`, `IDeviceCatalog`, `SensorId`, `SensorReading`, `HistoryPoint`, `SensorStatus`, `Device`, `DeviceEntity`, `SensorReadException` | Any code that reads sensors or lists devices |
+| `HomeAssistantBridge.Abstractions` | `ISensorReader`, `ISensorReadingStream`, `IDeviceCatalog`, `SensorId`, `SensorReading`, `HistoryPoint`, `SensorStatus`, `Device`, `DeviceEntity`, `SensorReadException` | Any code that reads sensors or lists devices |
 | `HomeAssistantBridge` | The adapter, its configuration, DI registration and health check | Only the composition root (`Program.cs`) |
 | `tests/HomeAssistantBridge.Tests` | Unit tests (no network needed) | — |
 
@@ -317,6 +318,22 @@ Living room thermostat (Acme T-1000) in Living room
 4. If the connection drops, waiting commands fail as `Transient` and the next command reconnects.
    There is no automatic retry over WebSocket; call again.
 5. The connection is closed when the DI container is disposed (application shutdown).
+6. A ping every 30 s must be answered within 30 s, or the connection counts as dropped, so a dead connection is noticed
+   even when nothing else is sent.
+
+### Watching sensors
+
+`ISensorReadingStream.WatchAsync(ids)` subscribes over the same connection with `subscribe_entities`, limited to the
+sensors' entity ids, so Home Assistant sends nothing about its other entities:
+
+1. Home Assistant first sends the current state of every entity (`a`), then only what changes (`c`, with the changed
+   fields under `+` and removed attributes under `-`), with times in Unix seconds. `EntityStates` keeps each entity's
+   full state and applies the changes to it.
+2. Each new or changed state becomes a `SensorReading`, checked for plausibility exactly like `ISensorReader`'s.
+3. Stopping the enumeration sends `unsubscribe_events`. A dropped connection ends it with a transient
+   `SensorReadException`: call `WatchAsync` again.
+
+A state change that touches only attributes (a renamed sensor, say) produces a reading too, with the same value.
 
 Error results map to `SensorReadFailure` by Home Assistant's error code: `unauthorized`/`not_allowed`
 → `Unauthorized`, `not_found` → `NotFound`, `timeout`/`unknown_error`/`home_assistant_error` →
@@ -397,6 +414,7 @@ instance (look for `TODO` in the test files) to pin the real format.
 | Re-reading a suspect sensor | `POST /api/services/homeassistant/update_entity` |
 | `ISwitchController.SetAsync` | `POST /api/services/switch/turn_on` / `turn_off` |
 | `ListDevicesAsync` | WebSocket `/api/websocket`: `config/device_registry/list`, `config/entity_registry/list`, `config/area_registry/list`, `get_states` |
+| `ISensorReadingStream.WatchAsync` | WebSocket `/api/websocket`: `subscribe_entities` with the sensors' `entity_ids`, `unsubscribe_events` when the caller stops |
 
 REST requests send `Authorization: Bearer <Token>`; the WebSocket connection sends the same token in
 its `auth` message. Besides reading, the adapter switches switches and asks Home Assistant to refresh a suspect
@@ -404,9 +422,8 @@ sensor.
 
 ## Limitations and possible extensions
 
-- **Polling only.** For near-real-time changes, the WebSocket client could subscribe to
-  `state_changed` events (`subscribe_events`) and feed a separate push-style port. It currently
-  ignores events.
+- **A watch ends with its connection.** `WatchAsync` throws a transient `SensorReadException` when the WebSocket
+  drops, and the caller watches again; changes in between are not replayed. The Worker's slow poll covers that gap.
 - **No caching here.** The bridge always asks Home Assistant. The Api puts its own cache in front of
   `ISensorReader` (`CachedSensorReader`, fed by the Worker's readings); see
   [Sensor reading cache](../../docs/architecture.md#sensor-reading-cache).

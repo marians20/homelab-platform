@@ -37,7 +37,9 @@ builder.Services.AddOptions<SensorPollingOptions>()
     .ValidateDataAnnotations()
     .ValidateOnStart();
 
+builder.Services.AddSingleton<SensorReadingPublisher>();
 builder.Services.AddHostedService<BackgroundWorker>();
+builder.Services.AddHostedService<SensorWatcher>();
 
 var host = builder.Build();
 host.Run();
