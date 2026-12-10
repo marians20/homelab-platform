@@ -1,4 +1,5 @@
 using System.Net;
+using Api.Caching;
 using Api.Hubs;
 using Api.Messaging;
 using Api.Models;
@@ -31,6 +32,7 @@ public sealed class SensorsHubTests(ApiFactory factory)
 
         var broadcaster = new SensorReadingBroadcaster(
             factory.Services.GetRequiredService<IHubContext<SensorsHub>>(),
+            factory.Services.GetRequiredService<SensorReadingCache>(),
             NullLogger<SensorReadingBroadcaster>.Instance);
         var changed = new DateTimeOffset(2026, 12, 8, 9, 0, 0, TimeSpan.Zero);
         await broadcaster.HandleAsync(

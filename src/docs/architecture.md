@@ -86,6 +86,7 @@ flowchart TB
         worker["worker"]
         postgres[("postgres<br/>:5432")]
         rabbit[["rabbitmq<br/>:5672 / :15672"]]
+        redis[("redis<br/>latest readings")]
         seq["seq<br/>logs :5341"]
         loki["loki<br/>logs"]
         otel["otel-collector<br/>:4317 / :4318"]
@@ -102,6 +103,7 @@ flowchart TB
     worker --> postgres
     worker -- "publish sensors exchange" --> rabbit
     rabbit -- "consume api.* queues" --> api
+    api --> redis
     api --> ha
     worker --> ha
     api -- OTLP --> otel
@@ -120,6 +122,8 @@ flowchart TB
   `Cors:AllowedOrigins`.
 - **Postgres** holds the catalogs and all heating data. Both hosts apply pending EF Core migrations at startup.
 - **RabbitMQ** carries sensor readings from the Worker to the Api. Nothing else goes through it today.
+- **Redis** holds the Api's cache of the latest reading of each sensor (see [Sensor reading cache](#sensor-reading-cache)).
+  Memory only, no persistence: it is a cache, refilled within one poll.
 - The **OpenTelemetry Collector** receives logs, traces and metrics and fans them out: logs to **Loki** and **Seq**,
   traces to **Tempo**, metrics to **Prometheus**. **Grafana** shows all three, with links between a log line and its
   trace; Seq has the same logs, for searching by any property.
@@ -338,6 +342,7 @@ differs is what they run.
 | `AddActuators()` | ✓ | via `AddActuatorDiscovery()` |
 | `AddHeating()` | ✓ | via `AddHeatingController()` |
 | RabbitMQ | 2 reliable consumers | publisher with reliability |
+| `AddSensorReadingCache()` (HybridCache + Redis) | ✓ | |
 | Controllers, SignalR hub, Problem Details | ✓ | |
 | Health check `HomeAssistant` | | ✓ |
 
@@ -350,7 +355,7 @@ differs is what they run.
 | `SensorDiscoveryService` | Worker | at startup, then every `SensorDiscovery:IntervalMinutes` (60) | Syncs the sensor catalog with Home Assistant |
 | `ActuatorDiscoveryService` | Worker | at startup, then every `ActuatorDiscovery:IntervalMinutes` (60) | Syncs the actuator catalog with Home Assistant |
 | `HeatingControllerService` | Worker | at startup, then every `HeatingController:IntervalSeconds` (60) | Runs the heating controller |
-| `RabbitMqConsumer<SensorReadingMessage, …>` | Api | per message | Pushes the reading to browsers over SignalR |
+| `RabbitMqConsumer<SensorReadingMessage, …>` | Api | per message | Caches the reading, and pushes it to browsers over SignalR |
 | `RabbitMqConsumer<SensorStatusChangedMessage, …>` | Api | per message | Logs the status change |
 
 Every loop catches its own failures and tries again on the next tick: Home Assistant or the database being down
@@ -373,6 +378,27 @@ All routes are under `/api/v1`. Swagger UI is at `/swagger`, the OpenAPI documen
 
 Controllers hold no logic: they call one module interface and map the result to a response model
 (`Api/Mappers`, `Api/Models`).
+
+### Sensor reading cache
+
+The Worker already reads every enabled sensor every 30 s and publishes the result, so the Api does not ask Home
+Assistant again for the same values. `AddSensorReadingCache()` puts `CachedSensorReader` in front of the Api's
+`ISensorReader`:
+
+```mermaid
+flowchart LR
+    msg[SensorReadingMessage] --> bc[SensorReadingBroadcaster] -- SetAsync --> cache[(SensorReadingCache<br/>memory, then Redis)]
+    req["GET sensors<br/>(and every current reading in the Api)"] --> cr[CachedSensorReader] -- FindAsync per sensor --> cache
+    cr -- "only the misses, one batch" --> inner[PlausibleSensorReader] --> ha[(Home Assistant)]
+    inner -. cached too .-> cache
+```
+
+- `SensorReadingCache` wraps `HybridCache`: memory first, then Redis when `ConnectionStrings:Redis` is set. Redis
+  keeps the readings across an Api restart, so the first page load after it still makes no Home Assistant call.
+- A reading lives 2 minutes (four polls). If the Worker stops, readings expire and the Api reads Home Assistant
+  itself again, so values are never older than that.
+- History (`GetHistoryAsync`) is not cached: it is a range query that the cache could not answer.
+- The Worker does not use the cache: it is the one producing the readings.
 
 ## Key flows
 

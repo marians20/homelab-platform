@@ -22,7 +22,7 @@ an HTTP API, with a background worker that polls them. Logs, metrics and traces 
 | **RabbitMqAdapter** | `src/libs/RabbitMqAdapter` | Publish and consume JSON messages through RabbitMQ. See its [README](src/libs/RabbitMqAdapter/README.md) |
 | **RabbitMqAdapter.Reliability** | `src/libs/RabbitMqAdapter.Reliability` | Retries and circuit breakers for RabbitMqAdapter consumers and the publisher. See its [README](src/libs/RabbitMqAdapter.Reliability/README.md) |
 | **Tests** | `src/tests` | xUnit tests. The `RabbitMqAdapter*.Tests`, `SensorCatalog.Tests`, `Actuators.Tests` and `Heating.Tests` projects start containers, so they need Docker |
-| **Infrastructure** | `docker-compose.yml`, `docker/` | Postgres, RabbitMQ, OpenTelemetry Collector, Seq, Loki, Prometheus, Tempo, Grafana |
+| **Infrastructure** | `docker-compose.yml`, `docker/` | Postgres, RabbitMQ, Redis, OpenTelemetry Collector, Seq, Loki, Prometheus, Tempo, Grafana |
 
 ```
                                  ┌─► Tempo (traces) ─────┐
@@ -68,7 +68,7 @@ http://localhost:3000. All URLs are in the
 Start the infrastructure, then run the app locally against it:
 
 ```shell
-docker compose up -d postgres rabbitmq seq loki otel-collector tempo prometheus grafana
+docker compose up -d postgres rabbitmq redis seq loki otel-collector tempo prometheus grafana
 ```
 
 Locally, the Home Assistant token, the RabbitMQ credentials and the database connection string come from
@@ -140,7 +140,8 @@ description pattern in its `Error` class. The Api answers them as Problem Detail
 | Api metrics (IDE only) | http://localhost:9464/metrics | | Prometheus format, Development only |
 | Worker metrics (IDE only) | http://localhost:9465/metrics | | Prometheus format, Development only |
 
-Tempo has no host port: browse traces in Grafana → Explore → **Tempo**.
+Tempo has no host port: browse traces in Grafana → Explore → **Tempo**. Redis (container `homelab-redis`) has none
+either: `docker exec homelab-redis redis-cli --scan` lists the cached readings.
 
 ## Configuration
 
@@ -151,6 +152,7 @@ an environment variable, using `__` for nesting (e.g. `Observability__SeqUrl`).
 |---|---|
 | `HomeAssistant` | Base URL, token (`${HOME_ASSISTANT_API_KEY}`), timeouts, retries, optional logical sensor → entity id map |
 | `ConnectionStrings:Postgres` | The database. Docker Compose builds it from `.env`; locally it is a user secret |
+| `ConnectionStrings:Redis` (Api) | Where the latest sensor readings are cached (`redis:6379` in Docker). Not set: they are cached in memory only |
 | `SensorPolling` (Worker) | Poll interval, and whether to log every device at startup |
 | `ActuatorDiscovery` (Worker) | `IntervalMinutes` between two switch discovery runs (default 60) |
 | `HeatingController` (Worker) | `IntervalSeconds` between two heating controller runs (default 60) |
