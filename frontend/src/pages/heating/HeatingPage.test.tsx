@@ -21,6 +21,7 @@ const zone = (id: number, name: string, extra: Partial<Zone> = {}): Zone => ({
   levelTemperatures: {},
   program: [],
   override: null,
+  valveIds: [],
   ...extra,
 })
 
@@ -60,6 +61,7 @@ beforeEach(() => {
         leadDemand: false,
         guardDemand: false,
         evaluatedAt: new Date().toISOString(),
+        valvesOpen: null,
       },
       {
         zoneId: 2,
@@ -73,10 +75,11 @@ beforeEach(() => {
         leadDemand: false,
         guardDemand: true,
         evaluatedAt: new Date().toISOString(),
+        valvesOpen: true,
       },
     ],
   }
-  zones = [zone(1, 'Living Room'), zone(2, 'Office', { override: { kind: 'Boost', temperature: null, until: inOneHour } })]
+  zones = [zone(1, 'Living Room'), zone(2, 'Office', { override: { kind: 'Boost', temperature: null, until: inOneHour }, valveIds: ['office-valve'] })]
   targets = [
     { zoneId: 1, name: 'Living Room', minimumTemperature: 16, target: { temperature: 21, level: 'Comfort', source: 'Program', lead: true, until: inOneHour } },
     { zoneId: 2, name: 'Office', minimumTemperature: 16, target: { temperature: 21, level: 'Comfort', source: 'Boost', lead: true, until: inOneHour } },
@@ -117,6 +120,8 @@ describe('HeatingPage', () => {
 
     const office = within(screen.getByRole('article', { name: 'Office' }))
     expect(office.getByText('Below minimum')).toBeInTheDocument()
+    expect(office.getByText('Valve open')).toBeInTheDocument()
+    expect(living.queryByText(/^Valves? (open|closed)$/)).not.toBeInTheDocument()
     expect(office.getByText(/^Boosted until/)).toBeInTheDocument()
   })
 

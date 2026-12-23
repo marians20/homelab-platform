@@ -16,7 +16,7 @@ partial class HomelabDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208054547_AddHeatingStatus";
+    public override string LastMigrationId => "20261223064527_AddZoneValves";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -474,6 +474,10 @@ partial class HomelabDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("numeric(5,2)")
                     .HasColumnName("temperature");
 
+                b.Property<bool?>("ValvesOpen")
+                    .HasColumnType("boolean")
+                    .HasColumnName("valves_open");
+
                 b.HasKey("ZoneId")
                     .HasName("pk_heating_zone_status");
 
@@ -566,6 +570,25 @@ partial class HomelabDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("heating_zone_sensors");
             });
 
+        modelBuilder.Entity("heating_zone_valves", b =>
+            {
+                b.Property<int>("actuator_id")
+                    .HasColumnType("integer")
+                    .HasColumnName("actuator_id");
+
+                b.Property<int>("zone_id")
+                    .HasColumnType("integer")
+                    .HasColumnName("zone_id");
+
+                b.HasKey("actuator_id", "zone_id")
+                    .HasName("pk_heating_zone_valves");
+
+                b.HasIndex("zone_id")
+                    .HasDatabaseName("ix_heating_zone_valves_zone_id");
+
+                b.ToTable("heating_zone_valves");
+            });
+
         modelBuilder.Entity("Persistence.Entities.HeatingHoliday", b =>
             {
                 b.HasOne("Persistence.Entities.HeatingZone", null)
@@ -630,6 +653,23 @@ partial class HomelabDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_heating_zone_sensors_heating_zones_zone_id");
+            });
+
+        modelBuilder.Entity("heating_zone_valves", b =>
+            {
+                b.HasOne("Persistence.Entities.Actuator", null)
+                    .WithMany()
+                    .HasForeignKey("actuator_id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_heating_zone_valves_actuators_actuator_id");
+
+                b.HasOne("Persistence.Entities.HeatingZone", null)
+                    .WithMany()
+                    .HasForeignKey("zone_id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_heating_zone_valves_heating_zones_zone_id");
             });
 
         modelBuilder.Entity("Persistence.Entities.HeatingZone", b =>

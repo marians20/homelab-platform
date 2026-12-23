@@ -20,7 +20,7 @@ public sealed class HeatingControllersTests
         _factory.HeatingHolidays.Holidays.Clear();
         _factory.HeatingSetup.Levels.Clear();
         _factory.HeatingSetup.Targets.Clear();
-        _factory.HeatingZones.Zones.Add(new ZoneInfo(1, "Living Room", 16m, ["living-room-temperature"], new Dictionary<HeatingLevel, decimal>(), [], null));
+        _factory.HeatingZones.Zones.Add(new ZoneInfo(1, "Living Room", 16m, ["living-room-temperature"], new Dictionary<HeatingLevel, decimal>(), [], null, ["valve-living-room"]));
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public sealed class HeatingControllersTests
             "On: Office is 15.8 °C, below its minimum 16.0 °C",
             FakeActuatorCatalog.Seen,
             FakeActuatorCatalog.Seen,
-            [new ZoneStatusInfo(3, "Office", 15.8m, 16m, 18m, TargetSource.Program, HeatingLevel.Eco, false, false, true, FakeActuatorCatalog.Seen)]);
+            [new ZoneStatusInfo(3, "Office", 15.8m, 16m, 18m, TargetSource.Program, HeatingLevel.Eco, false, false, true, FakeActuatorCatalog.Seen, true)]);
 
         using var response = await _factory.CreateClient().GetAsync("/api/v1/heating/status");
 

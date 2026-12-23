@@ -1,4 +1,5 @@
 import LocalFireDepartmentIcon from '@mui/icons-material/LocalFireDepartmentOutlined'
+import PlumbingIcon from '@mui/icons-material/PlumbingOutlined'
 import ToggleOnIcon from '@mui/icons-material/ToggleOnOutlined'
 import Avatar from '@mui/material/Avatar'
 import Card from '@mui/material/Card'
@@ -26,6 +27,7 @@ const stateColors = { On: 'success', Off: 'default', Unavailable: 'error', Unkno
 /** An actuator: what it drives, its state, an on/off switch and what kind it is. */
 export function ActuatorCard({ actuator, busy, controlledByHeating, onSwitch, onKindChange }: ActuatorCardProps) {
   const boiler = actuator.kind === 'Boiler'
+  const valve = actuator.kind === 'Valve'
   const canSwitch = !actuator.missing && !controlledByHeating && (actuator.state === 'On' || actuator.state === 'Off')
 
   return (
@@ -33,10 +35,10 @@ export function ActuatorCard({ actuator, busy, controlledByHeating, onSwitch, on
       <CardContent>
         <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
           <Avatar
-            aria-label={boiler ? 'Boiler' : 'Switch'}
-            sx={{ bgcolor: boiler ? 'warning.main' : 'primary.main', color: 'common.white' }}
+            aria-label={boiler ? 'Boiler' : valve ? 'Zone valve' : 'Switch'}
+            sx={{ bgcolor: boiler ? 'warning.main' : valve ? 'info.main' : 'primary.main', color: 'common.white' }}
           >
-            {boiler ? <LocalFireDepartmentIcon /> : <ToggleOnIcon />}
+            {boiler ? <LocalFireDepartmentIcon /> : valve ? <PlumbingIcon /> : <ToggleOnIcon />}
           </Avatar>
           <Stack sx={{ minWidth: 0, flexGrow: 1 }}>
             <Typography variant="subtitle1" noWrap>

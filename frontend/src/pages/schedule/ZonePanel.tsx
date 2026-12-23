@@ -7,6 +7,7 @@ import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { useState } from 'react'
+import type { Actuator } from '../../api/actuators'
 import { heatingLevels, type HeatingLevel, type Zone, type ZoneDefinition } from '../../api/heating'
 import type { Sensor } from '../../api/sensors'
 import { SidePanel } from '../../components/SidePanel'
@@ -16,6 +17,9 @@ interface ZonePanelProps {
   /** The zone to edit, 'new' to add one, or null when closed. */
   zone: Zone | 'new' | null
   sensors: Sensor[]
+  actuators: Actuator[]
+  /** The boiler's actuator from the settings; null for the one whose kind is Boiler. It cannot be a valve. */
+  boilerId: string | null
   /** The shared temperature of each level. */
   levels: Record<HeatingLevel, number>
   busy: boolean
@@ -25,7 +29,7 @@ interface ZonePanelProps {
   onDelete: (zone: Zone) => void
 }
 
-/** Adds or changes a zone in the side panel: name, minimum, sensors, and level temperatures of its own. */
+/** Adds or changes a zone in the side panel: name, minimum, sensors, valves, and level temperatures of its own. */
 export function ZonePanel({ zone, ...props }: ZonePanelProps) {
   return (
     <SidePanel
@@ -45,6 +49,8 @@ const inRange = (value: string) => value !== '' && Number(value) >= 5 && Number(
 function ZoneForm({
   zone,
   sensors,
+  actuators,
+  boilerId,
   levels,
   busy,
   error,
@@ -55,6 +61,7 @@ function ZoneForm({
   const [name, setName] = useState(zone?.name ?? '')
   const [minimum, setMinimum] = useState(String(zone?.minimumTemperature ?? 16))
   const [sensorIds, setSensorIds] = useState<string[]>(zone?.sensorIds ?? [])
+  const [valveIds, setValveIds] = useState<string[]>(zone?.valveIds ?? [])
   const [own, setOwn] = useState<Partial<Record<HeatingLevel, string>>>(() =>
     Object.fromEntries(Object.entries(zone?.levelTemperatures ?? {}).map(([level, t]) => [level, String(t)])),
   )
@@ -62,6 +69,13 @@ function ZoneForm({
   const ownFilled = Object.entries(own).filter(([, value]) => value !== undefined && value !== '')
   const valid = name.trim() !== '' && inRange(minimum) && ownFilled.every(([, value]) => inRange(value!))
   const nameOf = (id: string) => sensors.find(s => s.id === id)?.name ?? id
+  const valveNameOf = (id: string) => actuators.find(a => a.id === id)?.name ?? id
+
+  // Every switch but the boiler can be a valve; the ones marked as valves come first.
+  const isBoiler = (a: Actuator) => (boilerId === null ? a.kind === 'Boiler' : a.id === boilerId)
+  const valveChoices = actuators
+    .filter(a => !isBoiler(a))
+    .sort((a, b) => Number(b.kind === 'Valve') - Number(a.kind === 'Valve') || a.name.localeCompare(b.name))
 
   return (
     <Stack
@@ -76,6 +90,7 @@ function ZoneForm({
             minimumTemperature: Number(minimum),
             sensorIds,
             levelTemperatures: Object.fromEntries(ownFilled.map(([level, value]) => [level, Number(value)])),
+            valveIds,
           },
           zone?.id ?? null,
         )
@@ -121,6 +136,39 @@ function ZoneForm({
                 {s.area}
               </Typography>
             )}
+          </MenuItem>
+        ))}
+      </TextField>
+      <TextField
+        select
+        label="Valves"
+        value={valveIds}
+        onChange={e => setValveIds(e.target.value as unknown as string[])}
+        helperText="Open while the zone asks for heat, closed otherwise. Zones may share a valve."
+        slotProps={{
+          select: {
+            multiple: true,
+            renderValue: selected => (
+              <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                {(selected as string[]).map(id => (
+                  <Chip key={id} size="small" label={valveNameOf(id)} />
+                ))}
+              </Stack>
+            ),
+          },
+        }}
+      >
+        {valveChoices.length === 0 && (
+          <MenuItem disabled value="">
+            No switches: run a discovery on the Actuators page.
+          </MenuItem>
+        )}
+        {valveChoices.map(a => (
+          <MenuItem key={a.id} value={a.id}>
+            {a.name}
+            <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 1 }}>
+              {[a.kind === 'Valve' ? 'Valve' : null, a.area, a.missing ? 'missing' : null].filter(Boolean).join(' · ')}
+            </Typography>
           </MenuItem>
         ))}
       </TextField>

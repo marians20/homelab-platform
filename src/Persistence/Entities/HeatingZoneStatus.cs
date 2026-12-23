@@ -26,6 +26,12 @@ public sealed class HeatingZoneStatus
     /// <summary>Gets or sets a value indicating whether the zone asked for heat because it was below its minimum.</summary>
     public bool GuardDemand { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the controller wanted all of the zone's valves open; <c>null</c> when the
+    /// zone has no valves, or the controller left them alone.
+    /// </summary>
+    public bool? ValvesOpen { get; set; }
+
     /// <summary>Gets or sets when the controller looked at the zone.</summary>
     public DateTimeOffset EvaluatedAt { get; set; }
 }

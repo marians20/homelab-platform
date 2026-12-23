@@ -8,12 +8,12 @@ namespace Heating;
 
 /// <summary>
 /// One run of the heating controller: reads the zones' temperatures, works out their targets, decides the boiler and
-/// switches its relay when needed, then saves what it saw and why.
+/// the zones' valves and switches them when needed, then saves what it saw and why.
 /// </summary>
 /// <remarks>
-/// While heating is enabled the controller owns the relay and sets it back if someone switches it by hand. While
-/// heating is off it leaves the relay alone, unless a zone falls below the frost floor; it then turns the boiler on,
-/// and off again once that zone is warm.
+/// While heating is enabled the controller owns the relay and the valves, and sets them back if someone switches them
+/// by hand. While heating is off it leaves them alone, unless a zone falls below the frost floor; it then turns the
+/// boiler on with that zone's valves open, and off again once that zone is warm.
 /// </remarks>
 internal sealed class HeatingController(
     IDbContextFactory<HomelabDbContext> dbFactory,
@@ -50,7 +50,7 @@ internal sealed class HeatingController(
             .ToList();
         var decision = BoilerDecision.Decide(settings, inputs, status.BoilerOn, status.LastSwitchedAt, now);
 
-        var reason = await DriveBoilerAsync(db, settings, status, decision, cancellationToken);
+        var (reason, valvesOpen) = await DriveAsync(db, zones, settings, status, decision, cancellationToken);
 
         if (status.BoilerOn != decision.On)
         {
@@ -75,15 +75,21 @@ internal sealed class HeatingController(
             row.Lead = input.Target.Lead;
             row.LeadDemand = demand.LeadDemand;
             row.GuardDemand = demand.GuardDemand;
+            row.ValvesOpen = valvesOpen.TryGetValue(input.ZoneId, out var open) ? open : null;
             row.EvaluatedAt = now;
         }
 
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>Sets the relay to the decision if the controller owns it now. Returns the reason to save.</summary>
-    private async Task<string> DriveBoilerAsync(
+    /// <summary>
+    /// Sets the valves and the relay to the decision if the controller owns them now: the valves to open first, then
+    /// the boiler, then the valves to close, so the boiler is never on against valves it just closed. Returns the
+    /// reason to save and, for each zone with valves, whether they are all open.
+    /// </summary>
+    private async Task<(string Reason, Dictionary<int, bool> ValvesOpen)> DriveAsync(
         HomelabDbContext db,
+        IReadOnlyList<HeatingZone> zones,
         HeatingSettings settings,
         HeatingStatus status,
         BoilerDecision decision,
@@ -91,18 +97,89 @@ internal sealed class HeatingController(
     {
         if (!settings.Enabled && !decision.On && !status.BoilerOn)
         {
-            return "Heating is off: the boiler is left alone unless a zone falls below the frost floor.";
+            return ("Heating is off: the boiler and the valves are left alone unless a zone falls below the frost floor.", []);
         }
 
         var boiler = await FindBoilerAsync(db, settings, cancellationToken);
+
+        // A valve gone from Home Assistant cannot be switched, and the boiler is never a valve.
+        var zoneValves = zones
+            .Select(z => (Zone: z, Valves: z.Valves.Where(v => !v.Missing && v.Id != boiler?.Id).ToList()))
+            .ToList();
+        var valves = zoneValves.SelectMany(z => z.Valves).DistinctBy(v => v.Id).ToList();
+
+        var entityIds = valves.Select(v => v.EntityId).ToList();
+        if (boiler is not null)
+        {
+            entityIds.Add(boiler.EntityId);
+        }
+
+        var states = entityIds.Count == 0
+            ? new Dictionary<string, SwitchState>()
+            : await switches.GetStatesAsync(entityIds, cancellationToken);
+        SwitchState StateOf(Actuator actuator) => states.GetValueOrDefault(actuator.EntityId, SwitchState.Unknown);
+
+        var valveDecision = ValveDecision.Decide(
+            zoneValves.Select(z => new ZoneValves(z.Zone.Id, z.Valves.Select(v => v.LogicalId).ToList())).ToList(),
+            decision.Zones,
+            decision.On,
+            valves.Where(v => StateOf(v) == SwitchState.On).Select(v => v.LogicalId).ToHashSet(StringComparer.Ordinal));
+        if (valveDecision.KeptForFlow)
+        {
+            logger.ValvesKeptOpenForFlow(valveDecision.Open);
+        }
+
+        var asking = decision.Zones.Where(d => d.LeadDemand || d.GuardDemand).Select(d => d.ZoneId).ToHashSet();
+        string Why(Actuator valve, bool open)
+        {
+            var zonesAsking = zoneValves.Where(z => asking.Contains(z.Zone.Id) && z.Valves.Contains(valve)).Select(z => z.Zone.Name).ToList();
+            return (open, zonesAsking.Count) switch
+            {
+                (true, 0) => "No zone asks for heat, but the boiler is on and needs an open circuit",
+                (true, 1) => $"{zonesAsking[0]} asks for heat",
+                (true, _) => $"{string.Join(", ", zonesAsking)} ask for heat",
+                _ => "No zone of this valve asks for heat",
+            };
+        }
+
+        foreach (var valve in valves.Where(v => valveDecision.Open.Contains(v.LogicalId) && StateOf(v) != SwitchState.On))
+        {
+            await SwitchValveAsync(valve, true, Why(valve, true), cancellationToken);
+        }
+
+        var reason = await DriveBoilerAsync(boiler, boiler is null ? SwitchState.Unknown : StateOf(boiler), status, decision, cancellationToken);
+
+        foreach (var valve in valves.Where(v => !valveDecision.Open.Contains(v.LogicalId) && StateOf(v) != SwitchState.Off))
+        {
+            await SwitchValveAsync(valve, false, Why(valve, false), cancellationToken);
+        }
+
+        var valvesOpen = zoneValves
+            .Where(z => z.Valves.Count > 0)
+            .ToDictionary(z => z.Zone.Id, z => z.Valves.All(v => valveDecision.Open.Contains(v.LogicalId)));
+        return (reason, valvesOpen);
+    }
+
+    private async Task SwitchValveAsync(Actuator valve, bool open, string reason, CancellationToken cancellationToken)
+    {
+        var result = await switches.SetAsync(valve.EntityId, open, cancellationToken);
+        logger.ValveSwitched(valve.LogicalId, valve.EntityId, open ? SwitchState.On : SwitchState.Off, result, reason);
+    }
+
+    /// <summary>Sets the relay to the decision. Returns the reason to save.</summary>
+    private async Task<string> DriveBoilerAsync(
+        Actuator? boiler,
+        SwitchState actual,
+        HeatingStatus status,
+        BoilerDecision decision,
+        CancellationToken cancellationToken)
+    {
         if (boiler is null)
         {
             logger.NoBoiler(decision.On ? "on" : "off");
             return "No boiler: mark an actuator as Boiler, or set it in the heating settings.";
         }
 
-        var states = await switches.GetStatesAsync([boiler.EntityId], cancellationToken);
-        var actual = states.GetValueOrDefault(boiler.EntityId, SwitchState.Unknown);
         var wanted = decision.On ? SwitchState.On : SwitchState.Off;
         if (actual == wanted)
         {

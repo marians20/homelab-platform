@@ -128,7 +128,8 @@ internal sealed class HeatingSetup(
                     x.Status.Lead,
                     x.Status.LeadDemand,
                     x.Status.GuardDemand,
-                    x.Status.EvaluatedAt))
+                    x.Status.EvaluatedAt,
+                    x.Status.ValvesOpen))
                 .ToList());
     }
 

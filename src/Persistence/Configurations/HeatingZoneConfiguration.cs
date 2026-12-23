@@ -20,6 +20,13 @@ internal sealed class HeatingZoneConfiguration : IEntityTypeConfiguration<Heatin
                 r => r.HasOne(typeof(TemperatureSensor)).WithMany().HasForeignKey("sensor_id").OnDelete(DeleteBehavior.Cascade),
                 l => l.HasOne(typeof(HeatingZone)).WithMany().HasForeignKey("zone_id").OnDelete(DeleteBehavior.Cascade));
 
+        builder.HasMany(z => z.Valves)
+            .WithMany()
+            .UsingEntity(
+                "heating_zone_valves",
+                r => r.HasOne(typeof(Actuator)).WithMany().HasForeignKey("actuator_id").OnDelete(DeleteBehavior.Cascade),
+                l => l.HasOne(typeof(HeatingZone)).WithMany().HasForeignKey("zone_id").OnDelete(DeleteBehavior.Cascade));
+
         builder.HasMany(z => z.LevelTemperatures).WithOne().HasForeignKey(l => l.ZoneId).OnDelete(DeleteBehavior.Cascade);
         builder.HasMany(z => z.SwitchPoints).WithOne().HasForeignKey(p => p.ZoneId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(z => z.Override).WithOne().HasForeignKey<HeatingOverride>(o => o.ZoneId).OnDelete(DeleteBehavior.Cascade);

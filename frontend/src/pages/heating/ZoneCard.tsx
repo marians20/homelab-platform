@@ -35,7 +35,7 @@ const boostOptions = [
   { minutes: 120, label: '2 hours' },
 ]
 
-/** A heating zone: its temperature, its target and why, whether it calls for heat, and hold / boost. */
+/** A heating zone: its temperature, its target and why, whether it calls for heat and its valves are open, and hold / boost. */
 export function ZoneCard({ zone, status, target, busy, onHold, onBoost, onCancel, now }: ZoneCardProps) {
   const [boostAnchor, setBoostAnchor] = useState<HTMLElement | null>(null)
   const calling = status !== undefined && (status.leadDemand || status.guardDemand)
@@ -77,6 +77,14 @@ export function ZoneCard({ zone, status, target, busy, onHold, onBoost, onCancel
           {target?.level && <Chip size="small" variant="outlined" label={target.level} />}
           {target?.lead && !off && <Chip size="small" color="primary" label="Leads" />}
           <Chip size="small" variant="outlined" label={`Min ${celsius(zone.minimumTemperature)}`} />
+          {status?.valvesOpen != null && (
+            <Chip
+              size="small"
+              variant="outlined"
+              color={status.valvesOpen ? 'warning' : 'default'}
+              label={`${zone.valveIds.length > 1 ? 'Valves' : 'Valve'} ${status.valvesOpen ? 'open' : 'closed'}`}
+            />
+          )}
         </Stack>
 
         {status === undefined && (

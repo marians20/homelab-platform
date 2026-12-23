@@ -66,6 +66,12 @@ internal static class Throw
     [DoesNotReturn]
     public static void HolidayZoneNotFound(int zoneId) => throw Invalid(Error.HolidayZoneNotFound, zoneId);
 
+    [DoesNotReturn]
+    public static void UnknownValves(IEnumerable<string> actuatorIds) => throw Invalid(Error.UnknownValves, string.Join(", ", actuatorIds));
+
+    [DoesNotReturn]
+    public static void BoilerAsValve(string actuatorId) => throw Invalid(Error.BoilerAsValve, actuatorId);
+
     private static NotFoundException NotFound(ErrorDefinition error, params object?[] values) => new(error.Code, error.Format(values));
 
     private static ValidationException Invalid(ErrorDefinition error, params object?[] values) => new(error.Code, error.Format(values));

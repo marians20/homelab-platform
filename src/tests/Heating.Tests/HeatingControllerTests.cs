@@ -42,7 +42,7 @@ public sealed class HeatingControllerTests : IClassFixture<PostgresFixture>
         Assert.Equal("On: Living Room is 20.2 °C, heating to 21.0 °C", status.Reason);
         var saved = Assert.Single(status.Zones);
         Assert.Equal(
-            new ZoneStatusInfo(zone, "Living Room", 20.2m, 16m, 21m, TargetSource.Program, HeatingLevel.Comfort, true, true, false, _time.Now),
+            new ZoneStatusInfo(zone, "Living Room", 20.2m, 16m, 21m, TargetSource.Program, HeatingLevel.Comfort, true, true, false, _time.Now, null),
             saved);
     }
 
@@ -168,18 +168,117 @@ public sealed class HeatingControllerTests : IClassFixture<PostgresFixture>
         Assert.Empty(status.Zones);
     }
 
+    [Fact]
+    public async Task A_zone_asking_for_heat_opens_its_valves_before_the_boiler_starts_and_the_other_valves_close()
+    {
+        await using var services = await CreateAsync(enabled: true, "living-room", "bedroom");
+        await AddValvesAsync(services, "living-valve", "bedroom-valve");
+        _switches.States["switch.bedroom_valve"] = SwitchState.On;
+        var living = await ComfortZoneAsync(services, "Living Room", ["living-room"], lead: true, ["living-valve"]);
+        var bedroom = await ComfortZoneAsync(services, "Bedroom", ["bedroom"], lead: true, ["bedroom-valve"]);
+        _sensors.Readings["living-room"] = (20.2, null);
+        _sensors.Readings["bedroom"] = (22.0, null);
+
+        await Controller(services).RunAsync();
+
+        Assert.Equal([("switch.living_valve", true), (Relay, true), ("switch.bedroom_valve", false)], _switches.Sets);
+        var zones = (await Setup(services).GetStatusAsync()).Zones.ToDictionary(z => z.ZoneId);
+        Assert.True(zones[living].ValvesOpen);
+        Assert.False(zones[bedroom].ValvesOpen);
+    }
+
+    [Fact]
+    public async Task A_valve_shared_by_two_zones_opens_when_either_asks()
+    {
+        await using var services = await CreateAsync(enabled: true, "bedroom", "bathroom");
+        await AddValvesAsync(services, "upstairs-valve", "bathroom-valve");
+        await ComfortZoneAsync(services, "Bedroom", ["bedroom"], lead: true, ["upstairs-valve"]);
+        await ComfortZoneAsync(services, "Bathroom", ["bathroom"], lead: true, ["upstairs-valve", "bathroom-valve"]);
+        _sensors.Readings["bedroom"] = (19.0, null);
+        _sensors.Readings["bathroom"] = (22.0, null);
+
+        await Controller(services).RunAsync();
+
+        Assert.Equal([("switch.upstairs_valve", true), (Relay, true)], _switches.Sets);
+        Assert.Equal(SwitchState.Off, _switches.States["switch.bathroom_valve"]);
+    }
+
+    [Fact]
+    public async Task Once_the_zone_is_warm_its_valve_stays_open_while_the_boiler_runs_then_closes_after_it()
+    {
+        await using var services = await CreateAsync(enabled: true, "living-room");
+        await AddValvesAsync(services, "living-valve");
+        await ComfortZoneAsync(services, "Living Room", ["living-room"], lead: true, ["living-valve"]);
+        _sensors.Readings["living-room"] = (20.0, null);
+        await Controller(services).RunAsync();
+
+        // Warm, but the boiler keeps its minimum on time: the valve stays open for the water to flow.
+        _time.Now = _time.Now.AddMinutes(1);
+        _sensors.Readings["living-room"] = (21.3, null);
+        await Controller(services).RunAsync();
+        Assert.Equal([("switch.living_valve", true), (Relay, true)], _switches.Sets);
+        Assert.True(Assert.Single((await Setup(services).GetStatusAsync()).Zones).ValvesOpen);
+
+        _time.Now = _time.Now.AddMinutes(4);
+        await Controller(services).RunAsync();
+
+        Assert.Equal([("switch.living_valve", true), (Relay, true), (Relay, false), ("switch.living_valve", false)], _switches.Sets);
+        Assert.False(Assert.Single((await Setup(services).GetStatusAsync()).Zones).ValvesOpen);
+    }
+
+    [Fact]
+    public async Task While_heating_is_off_the_valves_are_left_alone()
+    {
+        await using var services = await CreateAsync(enabled: false, "living-room");
+        await AddValvesAsync(services, "living-valve");
+        _switches.States["switch.living_valve"] = SwitchState.On;
+        await ComfortZoneAsync(services, "Living Room", ["living-room"], lead: true, ["living-valve"]);
+        _sensors.Readings["living-room"] = (15.0, null);
+
+        await Controller(services).RunAsync();
+
+        Assert.Empty(_switches.Sets);
+        Assert.Null(Assert.Single((await Setup(services).GetStatusAsync()).Zones).ValvesOpen);
+    }
+
+    [Fact]
+    public async Task While_heating_is_off_a_zone_below_the_frost_floor_gets_its_valve_opened()
+    {
+        await using var services = await CreateAsync(enabled: false, "garage", "living-room");
+        await AddValvesAsync(services, "garage-valve", "living-valve");
+        _switches.States["switch.living_valve"] = SwitchState.On;
+        await ComfortZoneAsync(services, "Garage", ["garage"], lead: false, ["garage-valve"]);
+        await ComfortZoneAsync(services, "Living Room", ["living-room"], lead: true, ["living-valve"]);
+        _sensors.Readings["garage"] = (4.5, null);
+        _sensors.Readings["living-room"] = (15.0, null);
+
+        await Controller(services).RunAsync();
+
+        Assert.Equal([("switch.garage_valve", true), (Relay, true), ("switch.living_valve", false)], _switches.Sets);
+    }
+
     private static IHeatingSetup Setup(IServiceProvider services) => services.GetRequiredService<IHeatingSetup>();
 
     private static Task<HomelabDbContext> Db(IServiceProvider services) =>
         services.GetRequiredService<IDbContextFactory<HomelabDbContext>>().CreateDbContextAsync();
 
     /// <summary>A zone at Comfort (21 °C) all week.</summary>
-    private static async Task<int> ComfortZoneAsync(IServiceProvider services, string name, string[] sensorIds, bool lead)
+    private static async Task<int> ComfortZoneAsync(IServiceProvider services, string name, string[] sensorIds, bool lead, string[]? valveIds = null)
     {
         var zones = services.GetRequiredService<IHeatingZones>();
-        var zone = await zones.CreateAsync(new ZoneDefinition(name, SensorIds: sensorIds));
+        var zone = await zones.CreateAsync(new ZoneDefinition(name, SensorIds: sensorIds, ValveIds: valveIds));
         await zones.SetProgramAsync(zone.Id, [new(EveryDay, new TimeOnly(0, 0), HeatingLevel.Comfort, lead)]);
         return zone.Id;
+    }
+
+    /// <summary>Adds valve actuators, closed: <c>living-valve</c> is <c>switch.living_valve</c>.</summary>
+    private async Task AddValvesAsync(IServiceProvider services, params string[] ids)
+    {
+        await PostgresFixture.AddValvesAsync(services, ids);
+        foreach (var id in ids)
+        {
+            _switches.States[PostgresFixture.ValveEntityId(id)] = SwitchState.Off;
+        }
     }
 
     private HeatingController Controller(IServiceProvider services) =>

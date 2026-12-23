@@ -9,9 +9,11 @@ namespace Heating;
 /// <param name="SensorIds">The logical ids of its temperature sensors.</param>
 /// <param name="LevelTemperatures">Levels this zone heats to a temperature of its own.</param>
 /// <param name="Program">Its weekly program.</param>
+/// <param name="ValveIds">The logical ids of its valves; absent from files exported before zones had valves.</param>
 public sealed record ZoneSettings(
     [Required, StringLength(64, MinimumLength = 1)] string Name,
     [Range(5, 25)] decimal MinimumTemperature,
     [Required] IReadOnlyList<string> SensorIds,
     [Required] IReadOnlyDictionary<HeatingLevel, decimal> LevelTemperatures,
-    [Required] IReadOnlyList<SwitchPointInfo> Program);
+    [Required] IReadOnlyList<SwitchPointInfo> Program,
+    IReadOnlyList<string>? ValveIds = null);

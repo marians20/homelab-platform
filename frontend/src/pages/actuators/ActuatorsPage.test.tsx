@@ -27,6 +27,8 @@ beforeEach(() => {
     actuator('centrala', { name: 'Centrala', area: 'Kitchen', kind: 'Boiler' }),
     actuator('printer-plug', { name: 'Printer Plug', area: 'Office', state: 'On' }),
     actuator('old-plug', { name: 'Old Plug', missing: true, state: null }),
+    actuator('upstairs-valve', { name: 'Upstairs Valve', kind: 'Valve' }),
+    actuator('spare-valve', { name: 'Spare Valve', kind: 'Valve' }),
   ]
   heatingOn = false
   // A tiny fake Api: GET lists, PUT .../state and .../kind change one actuator and return it.
@@ -34,6 +36,9 @@ beforeEach(() => {
     const path = new URL(url).pathname
     if (path === '/api/v1/heating/settings') {
       return new Response(JSON.stringify({ enabled: heatingOn, boilerActuatorId: null }), { status: 200 })
+    }
+    if (path === '/api/v1/heating/zones') {
+      return new Response(JSON.stringify([{ id: 1, name: 'Bedroom', valveIds: ['upstairs-valve'] }]), { status: 200 })
     }
     if (init?.method === 'PUT') {
       const [, , , , id, what] = path.split('/')
@@ -50,12 +55,23 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('ActuatorsPage', () => {
-  it('puts the boiler in a Heating section first, then the areas', async () => {
+  it('puts the boiler and the valves in a Heating section first, then the areas', async () => {
     renderWithProviders(<ActuatorsPage />)
 
     const sections = await screen.findAllByRole('region')
     expect(sections.map(s => s.getAttribute('aria-label'))).toEqual(['Heating', 'Office', 'No area'])
     expect(within(sections[0]).getByLabelText('Boiler')).toBeInTheDocument()
+    expect(within(sections[0]).getAllByLabelText('Zone valve')).toHaveLength(2)
+  })
+
+  it('locks the valves of the zones while heating is on, but not a valve no zone uses', async () => {
+    heatingOn = true
+    renderWithProviders(<ActuatorsPage />)
+
+    const used = within(await screen.findByRole('article', { name: 'Upstairs Valve' }))
+    expect(await used.findByText('Controlled by heating')).toBeInTheDocument()
+    expect(used.getByRole('switch')).toBeDisabled()
+    expect(within(screen.getByRole('article', { name: 'Spare Valve' })).getByRole('switch')).toBeEnabled()
   })
 
   it('turns the boiler on', async () => {

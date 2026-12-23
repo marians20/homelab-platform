@@ -18,7 +18,7 @@ import {
   type Actuator,
   type ActuatorKind,
 } from '../../api/actuators'
-import { getHeatingSettings, heatingSettingsQueryKey } from '../../api/heating'
+import { getHeatingSettings, getHeatingZones, heatingSettingsQueryKey, heatingZonesQueryKey } from '../../api/heating'
 import { Loader } from '../../components/Loader'
 import { groupByArea } from '../../utils/groupByArea'
 import { ActuatorCard } from './ActuatorCard'
@@ -27,13 +27,15 @@ type Change = { id: string } & ({ on: boolean } | { kind: ActuatorKind | null })
 
 /**
  * The execution elements: every Home Assistant switch, with its state and an on/off switch. Mark the boiler relay
- * with Kind = Boiler. While heating is on, the boiler's switch belongs to the heating controller and is locked here.
+ * with Kind = Boiler and the zones' electrovalves with Kind = Valve. While heating is on, the boiler's switch and the
+ * valves of the zones belong to the heating controller and are locked here.
  * States are refreshed every 30 seconds, since they can change outside this app.
  */
 export function ActuatorsPage() {
   const queryClient = useQueryClient()
   const actuators = useQuery({ queryKey: actuatorsQueryKey, queryFn: getActuators, refetchInterval: 30_000 })
   const heating = useQuery({ queryKey: heatingSettingsQueryKey, queryFn: getHeatingSettings })
+  const zones = useQuery({ queryKey: heatingZonesQueryKey, queryFn: getHeatingZones })
   const [message, setMessage] = useState<{ severity: 'success' | 'error'; text: string } | null>(null)
 
   const change = useMutation({
@@ -54,20 +56,24 @@ export function ActuatorsPage() {
     onError: error => setMessage({ severity: 'error', text: `Discovery failed: ${error.message}` }),
   })
 
-  // Boilers first, then every area.
+  // Boilers and valves first, then every area.
   const sections = useMemo(() => {
     const list = actuators.data ?? []
-    const boilers = list.filter(a => a.kind === 'Boiler')
-    const rest = groupByArea(list.filter(a => a.kind !== 'Boiler'))
-    return boilers.length > 0 ? ([['Heating', boilers], ...rest] as [string, Actuator[]][]) : rest
+    const isHeating = (a: Actuator) => a.kind === 'Boiler' || a.kind === 'Valve'
+    const heatingList = [...list.filter(a => a.kind === 'Boiler'), ...list.filter(a => a.kind === 'Valve')]
+    const rest = groupByArea(list.filter(a => !isHeating(a)))
+    return heatingList.length > 0 ? ([['Heating', heatingList], ...rest] as [string, Actuator[]][]) : rest
   }, [actuators.data])
 
   const busyId = change.isPending ? change.variables.id : null
 
-  // While heating is on, the controller owns the boiler and would set a hand-switched relay back within a minute.
+  // While heating is on, the controller owns the boiler and the zones' valves, and would set a hand-switched one back
+  // within a minute.
   const heatingOn = heating.data?.enabled === true
   const boilerId = heating.data?.boilerActuatorId ?? null
-  const isHeatingBoiler = (a: Actuator) => heatingOn && (boilerId === null ? a.kind === 'Boiler' : a.id === boilerId)
+  const valveIds = useMemo(() => new Set((zones.data ?? []).flatMap(z => z.valveIds)), [zones.data])
+  const isControlledByHeating = (a: Actuator) =>
+    heatingOn && ((boilerId === null ? a.kind === 'Boiler' : a.id === boilerId) || valveIds.has(a.id))
 
   return (
     <>
@@ -108,7 +114,7 @@ export function ActuatorsPage() {
                     <ActuatorCard
                       actuator={actuator}
                       busy={busyId === actuator.id}
-                      controlledByHeating={isHeatingBoiler(actuator)}
+                      controlledByHeating={isControlledByHeating(actuator)}
                       onSwitch={(a, on) => change.mutate({ id: a.id, on })}
                       onKindChange={(a, kind) => change.mutate({ id: a.id, kind })}
                     />

@@ -38,4 +38,8 @@ public static class Error
     public static readonly ErrorDefinition HolidayEndsBeforeStart = new("HEAT-0016", "A holiday must end after it starts.");
 
     public static readonly ErrorDefinition HolidayZoneNotFound = new("HEAT-0017", "There is no heating zone {ZoneId}.");
+
+    public static readonly ErrorDefinition UnknownValves = new("HEAT-0018", "Unknown valves: {Actuators}.");
+
+    public static readonly ErrorDefinition BoilerAsValve = new("HEAT-0019", "'{ActuatorId}' is the boiler; it cannot be a zone's valve.");
 }

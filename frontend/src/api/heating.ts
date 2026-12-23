@@ -43,6 +43,8 @@ export interface ZoneStatus {
   leadDemand: boolean
   guardDemand: boolean
   evaluatedAt: string
+  /** Whether the controller had the zone's valves open; null when it has none, or heating is off. */
+  valvesOpen: boolean | null
 }
 
 /** What the controller last decided about the boiler, as GET /api/v1/heating/status returns it. */
@@ -81,6 +83,8 @@ export interface Zone {
   program: SwitchPoint[]
   /** The hold or boost that is running, if any. */
   override: ZoneOverride | null
+  /** The actuators that open the zone's circuit while it asks for heat; zones may share them. */
+  valveIds: string[]
 }
 
 /** What a zone is, as sent to create or change it. */
@@ -89,6 +93,7 @@ export interface ZoneDefinition {
   minimumTemperature: number
   sensorIds: string[]
   levelTemperatures: Partial<Record<HeatingLevel, number>>
+  valveIds: string[]
 }
 
 /** A holiday or away period: replaces the weekly programs while it lasts. */

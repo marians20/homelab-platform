@@ -28,8 +28,9 @@ beforeEach(() => {
         { days: weekdays, time: '22:00:00', level: 'Night', lead: true },
       ],
       override: null,
+      valveIds: ['upstairs-valve'],
     },
-    { id: 2, name: 'Office', minimumTemperature: 16, sensorIds: [], levelTemperatures: { Comfort: 20 }, program: [], override: null },
+    { id: 2, name: 'Office', minimumTemperature: 16, sensorIds: [], levelTemperatures: { Comfort: 20 }, program: [], override: null, valveIds: [] },
   ]
   holidays = [
     { id: 7, name: 'Ski trip', start: '2027-01-10T08:00:00Z', end: '2027-01-14T16:00:00Z', level: 'Frost', priority: 0, zoneId: null },
@@ -67,7 +68,11 @@ beforeEach(() => {
         { id: 'livingroom-thermometer-temperature', name: 'LivingRoom Thermometer', area: 'Living Room' },
         { id: 'office-thermometer-temperature', name: 'Office Thermometer', area: 'Office' },
       ],
-      '/api/v1/actuators': [{ id: 'centrala', entityId: 'switch.centrala', name: 'Centrala' }],
+      '/api/v1/actuators': [
+        { id: 'centrala', entityId: 'switch.centrala', name: 'Centrala', kind: 'Boiler' },
+        { id: 'upstairs-valve', entityId: 'switch.upstairs_valve', name: 'Upstairs Valve', kind: 'Valve' },
+        { id: 'office-valve', entityId: 'switch.office_valve', name: 'Office Valve', kind: 'Valve' },
+      ],
     }
     return json(routes[path])
   })
@@ -149,7 +154,24 @@ describe('SchedulePage', () => {
     await userEvent.click(panel.getByRole('button', { name: 'Add zone' }))
 
     const [call] = sent('POST')
-    expect(bodyOf(call)).toEqual({ name: 'Bathroom', minimumTemperature: 16, sensorIds: [], levelTemperatures: {} })
+    expect(bodyOf(call)).toEqual({ name: 'Bathroom', minimumTemperature: 16, sensorIds: [], levelTemperatures: {}, valveIds: [] })
+  })
+
+  it('gives a zone valves, shared with another zone, but never the boiler', async () => {
+    renderWithProviders(<SchedulePage />)
+    const office = within(await screen.findByRole('article', { name: 'Office' }))
+
+    await userEvent.click(office.getByRole('button', { name: 'Edit zone' }))
+    const panel = within(await screen.findByRole('dialog'))
+    await userEvent.click(panel.getByRole('combobox', { name: 'Valves' }))
+    expect(await screen.findByRole('option', { name: /Office Valve/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /Centrala/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('option', { name: /Upstairs Valve/ }))
+    await userEvent.click(screen.getByRole('option', { name: /Office Valve/ }))
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(panel.getByRole('button', { name: 'Save zone' }))
+
+    expect(bodyOf(sent('PUT')[0]).valveIds).toEqual(['upstairs-valve', 'office-valve'])
   })
 
   it('shows in the panel why the Api refused a zone', async () => {

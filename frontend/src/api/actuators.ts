@@ -1,6 +1,6 @@
 import { request } from './http'
 
-export type ActuatorKind = 'Boiler'
+export type ActuatorKind = 'Boiler' | 'Valve'
 
 export type SwitchState = 'On' | 'Off' | 'Unavailable' | 'Unknown'
 
@@ -25,7 +25,10 @@ export interface ActuatorDiscoveryResult {
   total: number
 }
 
-export const actuatorKinds: { value: ActuatorKind; label: string }[] = [{ value: 'Boiler', label: 'Boiler' }]
+export const actuatorKinds: { value: ActuatorKind; label: string }[] = [
+  { value: 'Boiler', label: 'Boiler' },
+  { value: 'Valve', label: 'Zone valve' },
+]
 
 export const actuatorsQueryKey = ['actuators'] as const
 

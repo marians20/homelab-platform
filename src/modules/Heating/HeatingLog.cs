@@ -19,6 +19,12 @@ internal static partial class HeatingLog
     [LoggerMessage(LogLevel.Information, "Boiler {Boiler} ({EntityId}) turned {Wanted}, Home Assistant reports {State}. {Reason}")]
     public static partial void BoilerSwitched(this ILogger logger, string boiler, string entityId, SwitchState wanted, SwitchState state, string reason);
 
+    [LoggerMessage(LogLevel.Information, "Valve {Valve} ({EntityId}) turned {Wanted}, Home Assistant reports {State}. {Reason}")]
+    public static partial void ValveSwitched(this ILogger logger, string valve, string entityId, SwitchState wanted, SwitchState state, string reason);
+
+    [LoggerMessage(LogLevel.Information, "The boiler is on but no zone asks for heat through a valve; keeping valves {@Valves} open")]
+    public static partial void ValvesKeptOpenForFlow(this ILogger logger, IReadOnlySet<string> valves);
+
     [LoggerMessage(LogLevel.Warning, "More than one actuator is a Boiler; set the boiler in the heating settings")]
     public static partial void SeveralBoilers(this ILogger logger);
 

@@ -16,6 +16,7 @@ internal static class HeatingQueries
     public static IQueryable<HeatingZone> ZonesWithSchedule(this HomelabDbContext db) =>
         db.HeatingZones
             .Include(z => z.Sensors)
+            .Include(z => z.Valves)
             .Include(z => z.LevelTemperatures)
             .Include(z => z.SwitchPoints)
             .Include(z => z.Override)

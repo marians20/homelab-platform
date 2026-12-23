@@ -31,15 +31,16 @@ public sealed class SettingsTransferTests(PostgresFixture postgres) : IClassFixt
         await using (var db = await Db(services))
         {
             db.TemperatureSensors.Single(s => s.LogicalId == "bedroom-temperature").Enabled = true;
-            db.Actuators.Single().Kind = null;
+            db.Actuators.Single(a => a.LogicalId == "centrala").Kind = null;
             await db.SaveChangesAsync();
         }
 
         var result = await transfer.ImportAsync(exported);
         var again = await transfer.ExportAsync();
 
-        Assert.Equal(new SettingsImportResult(2, 2, 2, 1, []), result with { Warnings = [] });
+        Assert.Equal(new SettingsImportResult(2, 2, 2, 3, []), result with { Warnings = [] });
         Assert.Empty(result.Warnings);
+        Assert.Equal(["bedroom-valve", "upstairs-valve"], again.Zones.Single(z => z.Name == "Bedroom").ValveIds);
         Assert.True(again.Heating.Enabled);
         Assert.Equivalent(exported with { Heating = exported.Heating with { Enabled = true } }, again, strict: true);
         Assert.All(await zones.ListAsync(), z => Assert.Null(z.Override));
@@ -54,7 +55,7 @@ public sealed class SettingsTransferTests(PostgresFixture postgres) : IClassFixt
         file = file with
         {
             Heating = file.Heating with { BoilerActuatorId = "old-boiler" },
-            Zones = [new ZoneSettings("Attic", 16m, ["living-room-temperature", "attic-temperature"], new Dictionary<HeatingLevel, decimal>(), [])],
+            Zones = [new ZoneSettings("Attic", 16m, ["living-room-temperature", "attic-temperature"], new Dictionary<HeatingLevel, decimal>(), [], ["attic-valve", "centrala"])],
             Sensors = [.. file.Sensors, new SensorSettings("attic-temperature", "Attic", true)],
             Actuators = [.. file.Actuators, new ActuatorSettings("old-boiler", "Old boiler", ActuatorKind.Boiler)],
         };
@@ -67,9 +68,13 @@ public sealed class SettingsTransferTests(PostgresFixture postgres) : IClassFixt
                 "The sensor 'attic-temperature' is not here: it was skipped.",
                 "The actuator 'old-boiler' is not here: it was skipped.",
                 "The sensor 'attic-temperature' of 'Attic' is not here: the zone was imported without it.",
+                "The valve 'attic-valve' of 'Attic' is not here: the zone was imported without it.",
+                "The valve 'centrala' of 'Attic' is the boiler here: the zone was imported without it.",
             ],
             result.Warnings);
-        Assert.Equal(["living-room-temperature"], Assert.Single(await services.GetRequiredService<IHeatingZones>().ListAsync()).SensorIds);
+        var attic = Assert.Single(await services.GetRequiredService<IHeatingZones>().ListAsync());
+        Assert.Equal(["living-room-temperature"], attic.SensorIds);
+        Assert.Empty(attic.ValveIds);
         Assert.Null((await services.GetRequiredService<IHeatingSetup>().GetSettingsAsync()).BoilerActuatorId);
     }
 
@@ -115,12 +120,14 @@ public sealed class SettingsTransferTests(PostgresFixture postgres) : IClassFixt
         var holidays = services.GetRequiredService<IHeatingHolidays>();
         await setup.UpdateSettingsAsync((await setup.GetSettingsAsync()) with { BoilerActuatorId = "centrala", TurnOnBelow = 0.4m });
         await setup.SetLevelsAsync(new Dictionary<HeatingLevel, decimal> { [HeatingLevel.Comfort] = 21.5m, [HeatingLevel.Night] = 16.5m });
-        var living = await zones.CreateAsync(new ZoneDefinition("Living Room", 17m, ["living-room-temperature"]));
+        await PostgresFixture.AddValvesAsync(services, "upstairs-valve", "bedroom-valve");
+        var living = await zones.CreateAsync(new ZoneDefinition("Living Room", 17m, ["living-room-temperature"], ValveIds: ["upstairs-valve"]));
         var bedroom = await zones.CreateAsync(new ZoneDefinition(
             "Bedroom",
             15m,
             ["bedroom-temperature"],
-            new Dictionary<HeatingLevel, decimal> { [HeatingLevel.Night] = 18m }));
+            new Dictionary<HeatingLevel, decimal> { [HeatingLevel.Night] = 18m },
+            ["upstairs-valve", "bedroom-valve"]));
         await zones.SetProgramAsync(living.Id, [new(Weekdays, new TimeOnly(6, 30), HeatingLevel.Comfort, true), new(Weekdays, new TimeOnly(22, 0), HeatingLevel.Night, false)]);
         await zones.SetProgramAsync(bedroom.Id, [new([DayOfWeek.Saturday, DayOfWeek.Sunday], new TimeOnly(8, 0), HeatingLevel.Comfort, true)]);
         await holidays.CreateAsync(new HolidayDefinition("Ski trip", _time.Now.AddDays(30), _time.Now.AddDays(37), HeatingLevel.Frost));

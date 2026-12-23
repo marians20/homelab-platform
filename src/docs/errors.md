@@ -79,6 +79,8 @@ any request; 500 is what the Api would answer if one ever reached it.
 | `HEAT-0015` | HolidayZoneNotInFile | 400 | The holiday '{Holiday}' is for the zone '{Zone}', which is not in the file. | A holiday of the imported file names a zone the file does not have. Nothing was changed. |
 | `HEAT-0016` | HolidayEndsBeforeStart | 400 | A holiday must end after it starts. | A holiday's `end` is at or before its `start`. |
 | `HEAT-0017` | HolidayZoneNotFound | 400 | There is no heating zone {ZoneId}. | A holiday names a zone that does not exist. A 400, unlike `HEAT-0001`: the zone is in the body, not the URL. |
+| `HEAT-0018` | UnknownValves | 400 | Unknown valves: {Actuators}. | A zone names valves that are not in the actuator catalog. Run actuator discovery, or check the ids. |
+| `HEAT-0019` | BoilerAsValve | 400 | '{ActuatorId}' is the boiler; it cannot be a zone's valve. | A zone names the boiler actuator (the one in the settings, else the one of kind Boiler) as one of its valves. |
 
 ## Actuators (`ACT`)
 
