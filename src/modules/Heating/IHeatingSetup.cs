@@ -17,6 +17,12 @@ public interface IHeatingSetup
     /// <exception cref="ErrorReporting.ValidationException">The time zone or the boiler actuator is unknown.</exception>
     Task<HeatingSettingsInfo> UpdateSettingsAsync(HeatingSettingsInfo settings, CancellationToken cancellationToken = default);
 
+    /// <summary>Turns the heating on or off, leaving the other settings as they are.</summary>
+    /// <param name="enabled">Whether the schedule runs. Off, every zone is only kept above the frost floor.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The settings as saved.</returns>
+    Task<HeatingSettingsInfo> SetEnabledAsync(bool enabled, CancellationToken cancellationToken = default);
+
     /// <summary>Reads the temperature of every level.</summary>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The temperature, in °C, of each level.</returns>

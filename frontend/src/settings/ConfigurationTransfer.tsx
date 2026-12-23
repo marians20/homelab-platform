@@ -22,11 +22,16 @@ function download(file: SettingsFile) {
   URL.revokeObjectURL(url)
 }
 
+interface ConfigurationTransferProps {
+  /** Whether the account may import (administrators); otherwise only export is offered. */
+  canImport: boolean
+}
+
 /**
  * Export and import of the whole configuration, to copy it between machines: export downloads a JSON file, import
  * reads one, says what it holds, and replaces the configuration only once confirmed.
  */
-export function ConfigurationTransfer() {
+export function ConfigurationTransfer({ canImport }: ConfigurationTransferProps) {
   const queryClient = useQueryClient()
   const input = useRef<HTMLInputElement>(null)
   const [picked, setPicked] = useState<SettingsFile | null>(null)
@@ -73,17 +78,21 @@ export function ConfigurationTransfer() {
         >
           Export
         </Button>
-        <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => input.current?.click()}>
-          Import
-        </Button>
-        <input
-          ref={input}
-          type="file"
-          accept="application/json,.json"
-          hidden
-          data-testid="settings-file"
-          onChange={e => pick(e.target.files?.[0])}
-        />
+        {canImport && (
+          <>
+            <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => input.current?.click()}>
+              Import
+            </Button>
+            <input
+              ref={input}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              data-testid="settings-file"
+              onChange={e => pick(e.target.files?.[0])}
+            />
+          </>
+        )}
       </Stack>
 
       {error && (

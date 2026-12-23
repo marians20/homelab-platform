@@ -52,6 +52,18 @@ internal sealed class HeatingSetup(
     }
 
     /// <inheritdoc />
+    public async Task<HeatingSettingsInfo> SetEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var row = await db.SettingsAsync(cancellationToken);
+        row.Enabled = enabled;
+        await db.SaveChangesAsync(cancellationToken);
+
+        logger.HeatingSwitched(enabled ? "on" : "off");
+        return ToInfo(row);
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyDictionary<HeatingLevel, decimal>> GetLevelsAsync(CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);

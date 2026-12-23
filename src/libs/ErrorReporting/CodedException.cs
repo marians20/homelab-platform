@@ -16,6 +16,11 @@ public class CodedException(string code, string message, Exception? innerExcepti
 /// <param name="message">The error's description, filled in.</param>
 public sealed class NotFoundException(string code, string message) : CodedException(code, message);
 
+/// <summary>The caller could not be signed in, e.g. a wrong password. The Api answers it with a 401.</summary>
+/// <param name="code">The error's code.</param>
+/// <param name="message">The error's description, filled in.</param>
+public sealed class UnauthorizedException(string code, string message) : CodedException(code, message);
+
 /// <summary>A change was refused because it does not make sense. The Api answers it with a 400.</summary>
 /// <param name="code">The error's code.</param>
 /// <param name="message">The error's description, filled in.</param>

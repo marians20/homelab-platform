@@ -23,6 +23,8 @@ interface ZoneCardProps {
   target: ZoneTarget['target'] | undefined
   /** Whether a change of this zone is on its way to the Api. */
   busy: boolean
+  /** Whether the account may only look: no hold, boost or cancel. */
+  readOnly: boolean
   onHold: (zone: Zone) => void
   onBoost: (zone: Zone, minutes: number) => void
   onCancel: (zone: Zone) => void
@@ -36,11 +38,16 @@ const boostOptions = [
 ]
 
 /** A heating zone: its temperature, its target and why, whether it calls for heat and its valves are open, and hold / boost. */
-export function ZoneCard({ zone, status, target, busy, onHold, onBoost, onCancel, now }: ZoneCardProps) {
+export function ZoneCard({ zone, status, target, busy, readOnly, onHold, onBoost, onCancel, now }: ZoneCardProps) {
   const [boostAnchor, setBoostAnchor] = useState<HTMLElement | null>(null)
   const calling = status !== undefined && (status.leadDemand || status.guardDemand)
   // While heating is off only the frost floor counts: no schedule, and a hold or boost would not apply.
   const off = target?.source === 'Off'
+  const overrideText = !zone.override
+    ? null
+    : zone.override.kind === 'Hold'
+      ? `Held at ${celsius(zone.override.temperature)} until ${clock(zone.override.until, now)}`
+      : `Boosted until ${clock(zone.override.until, now)}`
 
   return (
     <Card component="article" aria-label={zone.name} sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -105,16 +112,16 @@ export function ZoneCard({ zone, status, target, busy, onHold, onBoost, onCancel
       </CardContent>
 
       <CardActions sx={{ px: 2, pb: 2, flexWrap: 'wrap', gap: 1 }}>
-        {off ? (
+        {readOnly ? (
+          !off && overrideText && <Typography variant="body2">{overrideText}</Typography>
+        ) : off ? (
           <Typography variant="body2" color="text.secondary">
             Turn heating on to hold or boost.
           </Typography>
         ) : zone.override ? (
           <>
             <Typography variant="body2" sx={{ flexGrow: 1 }}>
-              {zone.override.kind === 'Hold'
-                ? `Held at ${celsius(zone.override.temperature)} until ${clock(zone.override.until, now)}`
-                : `Boosted until ${clock(zone.override.until, now)}`}
+              {overrideText}
             </Typography>
             <Button size="small" disabled={busy} onClick={() => onCancel(zone)}>
               Cancel {zone.override.kind.toLowerCase()}

@@ -1,6 +1,8 @@
+using Accounts;
 using Actuators;
 using Api.Mappers;
 using Api.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Controllers;
@@ -11,6 +13,7 @@ namespace Api.Controllers;
 public class ActuatorsController(IActuatorCatalog actuators) : ControllerBase
 {
     /// <summary>Lists the actuators with their current states.</summary>
+    [Authorize(Policy = Policies.Operator)]
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<ActuatorResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
@@ -25,6 +28,7 @@ public class ActuatorsController(IActuatorCatalog actuators) : ControllerBase
     /// Finds the switches in Home Assistant and updates the actuators: new ones are added without a kind, ones that
     /// are gone are flagged as missing. Kinds are kept.
     /// </summary>
+    [Authorize(Policy = Policies.Administrator)]
     [HttpPost("discover")]
     [ProducesResponseType<ActuatorDiscoveryResult>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
@@ -36,6 +40,7 @@ public class ActuatorsController(IActuatorCatalog actuators) : ControllerBase
     /// <param name="id">The actuator's logical id, e.g. <c>centrala</c>.</param>
     /// <param name="request">The kind.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
+    [Authorize(Policy = Policies.Administrator)]
     [HttpPut("{id}/kind")]
     [ProducesResponseType<ActuatorResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -51,6 +56,7 @@ public class ActuatorsController(IActuatorCatalog actuators) : ControllerBase
     /// <param name="request">The wanted state.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The actuator with the state Home Assistant reports right after the call.</returns>
+    [Authorize(Policy = Policies.Operator)]
     [HttpPut("{id}/state")]
     [ProducesResponseType<ActuatorResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]

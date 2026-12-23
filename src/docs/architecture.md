@@ -19,13 +19,14 @@ boundary. For setup and URLs, see the [main README](../../README.md); for error 
 11. [Messaging](#messaging)
 12. [Resilience](#resilience)
 13. [Error handling](#error-handling)
-14. [Observability](#observability)
-15. [Configuration and secrets](#configuration-and-secrets)
-16. [Frontend](#frontend)
-17. [Testing](#testing)
-18. [Conventions](#conventions)
-19. [Adding things](#adding-things)
-20. [Known limitations](#known-limitations)
+14. [Authentication and authorization](#authentication-and-authorization)
+15. [Observability](#observability)
+16. [Configuration and secrets](#configuration-and-secrets)
+17. [Frontend](#frontend)
+18. [Testing](#testing)
+19. [Conventions](#conventions)
+20. [Adding things](#adding-things)
+21. [Known limitations](#known-limitations)
 
 ## What the platform does
 
@@ -48,6 +49,7 @@ through Home Assistant's REST and WebSocket APIs.
 ```mermaid
 flowchart LR
     user([Person in the house])
+    idp[(Google, GitHub,<br/>Facebook)]
     subgraph platform[Homelab Platform]
         frontend[Frontend<br/>React dashboard]
         api[Api<br/>ASP.NET Core]
@@ -57,6 +59,7 @@ flowchart LR
     devices[[Thermometers, relays,<br/>other devices]]
 
     user -- browser --> frontend
+    api -- "optional sign-in" --> idp
     frontend -- REST + SignalR --> api
     api -- REST + WebSocket --> ha
     worker -- REST + WebSocket --> ha
@@ -65,9 +68,10 @@ flowchart LR
 
 | Actor | Role |
 |---|---|
-| Person | Looks at temperatures, sets the heating up, switches things by hand |
+| Person | Signs in, looks at temperatures, sets the heating up, switches things by hand, as far as their role allows |
 | Frontend | Single-page app; never talks to Home Assistant directly |
-| Api | Answers the frontend: catalogs, heating setup, history, manual switching; pushes live readings |
+| Api | Answers the frontend: sign-in and accounts, catalogs, heating setup, history, manual switching; pushes live readings |
+| Google, GitHub, Facebook | Optional: sign people in. Each is used only when it is set up |
 | Worker | Does the scheduled work: polling, discovery, the heating controller |
 | Home Assistant | The source of truth for device states, and the only way to switch a device |
 
@@ -118,9 +122,10 @@ flowchart TB
 ```
 
 - **nginx** in the frontend container serves the built app and proxies `/api/` and `/hubs/` to the Api, so the
-  browser sees one origin and needs no CORS. It gzips text responses, the Api's JSON included. The Vite dev server (`:5173`) is the only origin listed in
+  browser sees one origin and needs no CORS (and the sign-in cookie is the same origin's). It passes `Host` with the
+  port and `X-Forwarded-Proto` / `X-Forwarded-Host` on, so the Api knows the address the browser used. It gzips text responses, the Api's JSON included. The Vite dev server (`:5173`) is the only origin listed in
   `Cors:AllowedOrigins`.
-- **Postgres** holds the catalogs and all heating data. Both hosts apply pending EF Core migrations at startup.
+- **Postgres** holds the catalogs, all heating data and the accounts. Both hosts apply pending EF Core migrations at startup.
 - **RabbitMQ** carries sensor readings from the Worker to the Api. Nothing else goes through it today.
 - **Redis** holds the Api's cache of the latest reading of each sensor (see [Sensor reading cache](#sensor-reading-cache)).
   Memory only, no persistence: it is a cache, refilled by the Worker's next poll (5 minutes) or sooner by a change.
@@ -142,6 +147,7 @@ src/
 │   ├── HomeAssistantBridge.Abstractions/   contracts for talking to Home Assistant
 │   ├── HomeAssistantBridge/                the Home Assistant adapter (REST + WebSocket)
 │   ├── SensorCatalog/                      temperature sensors kept in the database
+│   ├── Accounts/                           sign-in, roles and the access policies
 │   ├── Actuators/                          switches kept in the database
 │   └── Heating/                            zones, schedules, the controller
 ├── libs/                         technical building blocks, no business knowledge
@@ -176,6 +182,7 @@ flowchart TB
     subgraph modules[Modules]
         Heating
         Actuators
+        Accounts
         SensorCatalog
         HAB[HomeAssistantBridge]
         HABA[HomeAssistantBridge.Abstractions]
@@ -192,13 +199,14 @@ flowchart TB
         RabbitMqAdapter
     end
 
-    Api --> HAB & Heating & Actuators & SensorCatalog
+    Api --> HAB & Heating & Actuators & SensorCatalog & Accounts
     Api --> ConfigurationPlaceholders & LoggingAndTelemetry & MessagingSensors & RabbitReliability & ErrorReporting
     Worker --> HAB & Heating & Actuators & SensorCatalog
     Worker --> ConfigurationPlaceholders & LoggingAndTelemetry & MessagingSensors & RabbitReliability
 
     Heating --> Persistence & HABA & ErrorReporting
     Actuators --> Persistence & HABA & ErrorReporting
+    Accounts --> Persistence & ErrorReporting
     SensorCatalog --> Persistence & HABA
     HAB --> HABA
     HABA --> ErrorReporting
@@ -214,6 +222,8 @@ Points worth noticing:
 - **Business modules depend on the Home Assistant *abstractions*, never on the adapter.** `Heating`,
   `Actuators` and `SensorCatalog` use `ISensorReader`, `ISwitchController` and `IDeviceCatalog`. Only the hosts
   reference `HomeAssistantBridge` and call `AddHomeAssistantBridge()`. Tests swap in fakes the same way.
+- **`Accounts` knows nothing about Home Assistant.** It needs only `Persistence` and `ErrorReporting`. It is the one
+  module that the Api alone uses: the Worker has no sign-in.
 - **Modules do not reference each other.** `Heating` needs the boiler actuator and the zones' sensors, but reads
   them straight from the shared `HomelabDbContext` (`Actuators`, `TemperatureSensors`) instead of calling the
   other modules. The shared database is the integration point between modules.
@@ -276,6 +286,19 @@ flowchart LR
 | `HomeAssistantDeviceCatalog` | Joins the device, entity and area registries with the current states into `Device` objects |
 | `HomeAssistantHealthCheck` | `GET /api/`; reports the failure kind and the error code when unhealthy |
 | `HaStateMapper` | Maps Home Assistant's JSON state into `SensorReading` |
+
+### Accounts
+
+Who may use the platform. Details: [its README](../modules/Accounts/README.md). See also
+[Authentication and authorization](#authentication-and-authorization).
+
+| Interface / class | Responsibility |
+|---|---|
+| `IAccounts` | Register, sign in and out with a password; start and finish a sign-in with Google, GitHub or Facebook; read the signed-in account |
+| `IUserAdministration` | For admins: list accounts, set an account's role, delete it. Refuses your own account and the last admin |
+| `Policies` | The three authorization policies (`Viewer`, `Operator`, `Administrator`), the one place that says which role may do what |
+| `AdminBootstrapper` | At startup, while there is no admin, makes the account of `ADMIN_EMAIL` one |
+| `AddAccounts()` | Identity, the cookie, the providers that are set up, the policies (Api only) |
 
 ### SensorCatalog
 
@@ -341,6 +364,7 @@ differs is what they run.
 | `AddPersistence()` (+ `DatabaseMigrator`) | ✓ | ✓ |
 | `AddSensorCatalog()` | ✓ | via `AddSensorDiscovery()` |
 | `AddActuators()` | ✓ | via `AddActuatorDiscovery()` |
+| `AddAccounts()` (+ forwarded headers, authentication, authorization) | ✓ | |
 | `AddHeating()` | ✓ | via `AddHeatingController()` |
 | RabbitMQ | 2 reliable consumers | publisher with reliability |
 | `AddSensorReadingCache()` (HybridCache + Redis) | ✓ | |
@@ -366,18 +390,30 @@ never stops a host.
 
 ### HTTP API
 
-All routes are under `/api/v1`. Swagger UI is at `/swagger`, the OpenAPI document at `/openapi/v1.json`.
+All routes are under `/api/v1`. Swagger UI is at `/swagger`, the OpenAPI document at `/openapi/v1.json` (admins
+only). Every route needs a signed-in, approved account unless the table says *anyone*. The policies are explained in
+[Authentication and authorization](#authentication-and-authorization): `Viewer` is any role, `Operator` is User and
+Admin, `Administrator` is Admin.
 
-| Controller | Routes | Backed by |
-|---|---|---|
-| `DevicesController` | `GET devices` | `IDeviceCatalog` |
-| `SensorsController` | `GET sensors`, `POST sensors/discover`, `GET sensors/{id}/history?hours=` | `ISensorCatalog`, `ISensorReader` |
-| `ActuatorsController` | `GET actuators`, `POST actuators/discover`, `PUT actuators/{id}/kind`, `PUT actuators/{id}/state` | `IActuatorCatalog` |
-| `HeatingController` | `GET/PUT heating/settings`, `GET/PUT heating/levels`, `GET heating/targets`, `GET heating/status` | `IHeatingSetup` |
-| `HeatingZonesController` | `GET/POST heating/zones`, `GET/PUT/DELETE heating/zones/{id}`, `PUT …/program`, `PUT …/hold`, `PUT …/boost`, `DELETE …/override` | `IHeatingZones` |
-| `HeatingHolidaysController` | `GET/POST heating/holidays`, `PUT/DELETE heating/holidays/{id}` | `IHeatingHolidays` |
-| `SettingsTransferController` | `GET settings/export`, `POST settings/import` | `ISettingsTransfer` |
-| `SensorsHub` (SignalR) | `/hubs/sensors`, event `reading` | fed by `SensorReadingBroadcaster` |
+| Controller | Routes | Policy | Backed by |
+|---|---|---|---|
+| `AuthController` | `GET auth/me`, `GET auth/providers`, `POST auth/register`, `POST auth/login`, `POST auth/logout`, `GET auth/external/{provider}`, `GET auth/external/callback` | anyone | `IAccounts` |
+| `UsersController` | `GET users`, `PUT users/{id}/role`, `DELETE users/{id}` | Administrator | `IUserAdministration` |
+| `DevicesController` | `GET devices` | Operator | `IDeviceCatalog` |
+| `SensorsController` | `GET sensors`, `GET sensors/{id}/history?hours=` | Viewer | `ISensorCatalog`, `ISensorReader` |
+| | `POST sensors/discover` | Administrator | |
+| `ActuatorsController` | `GET actuators`, `PUT actuators/{id}/state` | Operator | `IActuatorCatalog` |
+| | `POST actuators/discover`, `PUT actuators/{id}/kind` | Administrator | |
+| `HeatingController` | `GET heating/settings`, `GET heating/levels`, `GET heating/targets`, `GET heating/status` | Viewer | `IHeatingSetup` |
+| | `PUT heating/enabled` (heating on or off), `PUT heating/levels` | Operator | |
+| | `PUT heating/settings` (the controller's tuning) | Administrator | |
+| `HeatingZonesController` | `GET heating/zones`, `GET heating/zones/{id}` | Viewer | `IHeatingZones` |
+| | `POST heating/zones`, `PUT`/`DELETE heating/zones/{id}`, `PUT …/program`, `PUT …/hold`, `PUT …/boost`, `DELETE …/override` | Operator | |
+| `HeatingHolidaysController` | `GET heating/holidays` | Viewer | `IHeatingHolidays` |
+| | `POST heating/holidays`, `PUT`/`DELETE heating/holidays/{id}` | Operator | |
+| `SettingsTransferController` | `GET settings/export` | Operator | `ISettingsTransfer` |
+| | `POST settings/import` | Administrator | |
+| `SensorsHub` (SignalR) | `/hubs/sensors`, event `reading` | Viewer | fed by `SensorReadingBroadcaster` |
 
 Controllers hold no logic: they call one module interface and map the result to a response model
 (`Api/Mappers`, `Api/Models`).
@@ -553,10 +589,40 @@ sequenceDiagram
     EH-->>B: 404 application/problem+json<br/>{ detail, code: "HEAT-0001" }
 ```
 
+### 6. Signing in with a provider
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Browser
+    participant N as nginx
+    participant A as Api<br/>AuthController
+    participant P as Google / GitHub / Facebook
+    participant DB as Postgres
+
+    B->>N: GET /api/v1/auth/external/Google?returnUrl=/heating
+    N->>A: same, with Host and X-Forwarded-*
+    A->>A: provider set up? returnUrl allowed?
+    A-->>B: 302 to the provider
+    B->>P: sign in and agree
+    P-->>B: 302 to /api/v1/auth/signin-google
+    B->>N: GET /api/v1/auth/signin-google?code=...
+    N->>A: same
+    A->>P: exchange the code, read the profile
+    A-->>B: 302 to /api/v1/auth/external/callback
+    B->>A: GET /api/v1/auth/external/callback
+    A->>DB: find the login, or create an account with no role
+    A-->>B: 302 to returnUrl, Set-Cookie homelab.auth
+```
+
+A provider's answer is a browser redirect, so a failure cannot be Problem Details: the browser is sent back to
+`returnUrl?loginError=...` and the login screen shows the message. Details: [Accounts README](../modules/Accounts/README.md#sign-in).
+
 ## Data model
 
 One database, one `HomelabDbContext` in `Persistence`, snake_case names. Each module owns its tables by
-convention; `Heating` also reads `temperature_sensors` and `actuators`.
+convention; `Heating` also reads `temperature_sensors` and `actuators`. The diagram shows the main accounts tables;
+Identity's `user_claims`, `user_tokens` and `role_claims` are in the database too and are not used.
 
 ```mermaid
 erDiagram
@@ -644,6 +710,31 @@ erDiagram
         bool valves_open "null = no valves"
     }
 
+    users {
+        int id PK
+        string email
+        string display_name
+        string password_hash "null for a provider account"
+        timestamptz created_at
+        timestamptz last_login_at
+    }
+    roles {
+        int id PK
+        string name UK "Admin, User, Guest"
+    }
+    user_roles {
+        int user_id FK
+        int role_id FK
+    }
+    user_logins {
+        string login_provider PK
+        string provider_key PK
+        int user_id FK
+    }
+
+    users ||--o{ user_roles : "has at most one"
+    roles ||--o{ user_roles : "is given by"
+    users ||--o{ user_logins : "connects"
     heating_zones ||--o{ heating_zone_sensors : has
     temperature_sensors ||--o{ heating_zone_sensors : "is in"
     heating_zones ||--o{ heating_zone_valves : "opens"
@@ -661,7 +752,11 @@ erDiagram
 | Catalogs | `temperature_sensors`, `actuators` | discovery (Worker, or on demand through the Api); the Api sets an actuator's kind | everyone |
 | Heating setup | `heating_zones`, `heating_zone_sensors`, `heating_zone_valves`, `heating_zone_levels`, `heating_switch_points`, `heating_overrides`, `heating_holidays`, `heating_levels`, `heating_settings` | Api | Worker (controller), Api |
 | Heating outcome | `heating_status`, `heating_zone_status` | Worker (controller) | Api (`heating/status`, `heating/targets`) |
+| Accounts | `users`, `roles`, `user_roles`, `user_logins`, `user_claims`, `user_tokens`, `role_claims` | Api (sign-in, registration, the Users page, the first admin at startup) | Api |
+| Cookie keys | `data_protection_keys` | Api | Api (so a restart does not sign people out) |
 
+- **Roles are seeded** by the migration (`Admin`, `User`, `Guest`). An account with no row in `user_roles` is pending.
+- **Deleting an account** removes its roles and logins with it. It never touches heating data.
 - **Deleting a zone** cascades to its sensor and valve links, levels, program, override, holidays and status.
 - **Sensors and actuators are never deleted** by discovery, only flagged `missing`, so zones keep their links.
 - `heating_settings` and `heating_status` are single rows, enforced by a check constraint (`id = 1`), seeded by the
@@ -723,20 +818,61 @@ flowchart LR
     code[Module code] -- "Throw.X(…)" --> ex{Exception type}
     ex -- NotFoundException --> s404[404]
     ex -- ValidationException --> s400[400]
+    ex -- UnauthorizedException --> s401[401]
     ex -- "SensorReadException<br/>NotConfigured" --> s404b[404]
     ex -- "SensorReadException<br/>transient" --> s503[503]
     ex -- "SensorReadException<br/>other" --> s502[502]
     ex -- "other CodedException" --> s500[500]
-    s404 & s400 & s404b & s503 & s502 & s500 --> pd["Problem Details<br/>{ status, title, detail, code }"]
+    s404 & s400 & s401 & s404b & s503 & s502 & s500 --> pd["Problem Details<br/>{ status, title, detail, code }"]
 ```
 
-- `CodedExceptionHandler` in the Api is the only place that maps exceptions to HTTP.
+- `CodedExceptionHandler` in the Api is the only place that maps exceptions to HTTP. `UnauthorizedException` (a wrong
+  password, a locked account) is a **401**. A call refused by a policy is a **403**, answered by the authorization
+  middleware without a code.
 - A Home Assistant problem is reported as **502 / 503**, never 500: it is an upstream failure, not ours.
 - Request validation (`[Range]`, `[Required]` on models) is answered by ASP.NET Core as a 400
   `ValidationProblemDetails` without a code.
 - Argument guards (`ArgumentNullException.ThrowIfNull`, …) are bugs in the caller and are not coded.
 - In the Worker, `SensorReadException.IsTransient` decides between a quiet log line (try again next tick) and a
   loud error (a configuration problem, such as a bad token).
+
+## Authentication and authorization
+
+Every person signs in: the Api is no longer open to the home network. The module is
+[Accounts](../modules/Accounts/README.md); the Api only wires it (`AddAccounts`, `UseAuthentication`,
+`UseAuthorization`).
+
+| Part | How |
+|---|---|
+| Who | **Accounts** in Postgres (ASP.NET Core Identity): an email and password, or a Google, GitHub or Facebook login. A provider is on only when its client id and secret are set. Accounts are never merged by email |
+| Session | The cookie `homelab.auth`: HttpOnly, SameSite Lax, 30 days, renewed while in use. Its keys are in `data_protection_keys`, so it survives a restart. The Api answers 401 or 403, never a redirect |
+| Roles | `Admin`, `User`, `Guest`. A new account has none (*pending*) and sees nothing until an admin gives it one |
+| Rules | Three policies: `Viewer` (any role; also the fallback for an endpoint that names none), `Operator` (User, Admin), `Administrator` (Admin). Each action names its policy or `[AllowAnonymous]` |
+| Hub | `SensorsHub` needs `Viewer`. SignalR sends the cookie, so a signed-out browser gets no live readings |
+| Freshness | A role change or a deleted account applies within a minute (the security stamp is checked every minute). `GET auth/me` renews the cookie at once if the role changed |
+| First admin | `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env`: at startup, while no account is Admin, that account gets the role (created if missing). An existing password is never changed |
+
+```mermaid
+flowchart LR
+    req[Request] --> fh[UseForwardedHeaders]
+    fh --> authn["UseAuthentication<br/>cookie homelab.auth"]
+    authn --> authz{"UseAuthorization<br/>the endpoint's policy"}
+    authz -- "no cookie" --> c401[401]
+    authz -- "role not allowed,<br/>or no role" --> c403[403]
+    authz -- allowed --> ep[Controller or hub]
+```
+
+- **Closed by default.** `Policies.Viewer` is the fallback policy, so a new endpoint that forgets its attribute asks
+  for an approved account, not for nothing. `AuthorizationTests` lists every action with its policy, and fails when
+  one is missing or different.
+- **Behind nginx.** The Api reads `X-Forwarded-Proto` and `X-Forwarded-Host` (`UseForwardedHeaders`), so the redirect
+  addresses it gives to Google, GitHub and Facebook are the ones in the browser. The provider callbacks are
+  `/api/v1/auth/signin-google`, `-github` and `-facebook`: under `/api/`, so nginx passes them on. See flow 6.
+- **Return addresses** after a provider sign-in are limited to the site itself and `Cors:AllowedOrigins`.
+- **CORS** sends credentials (`AllowCredentials`), which is why the allowed origins are listed and never `*`.
+- **The OpenAPI document** (`/openapi/v1.json`) needs an Admin session. Swagger UI is a static page, so sign in to the
+  frontend first; the cookie belongs to the host name and is sent on every port.
+- **The Worker has no sign-in.** It serves no requests.
 
 ## Observability
 
@@ -766,7 +902,8 @@ flowchart LR
 
 - Each module binds its own section to an options class with data annotations and `ValidateOnStart()`: a bad
   setting stops the host at startup with a clear message instead of failing later.
-- Secrets (Home Assistant token, RabbitMQ and Postgres credentials) never sit in a committed file: `.env` for Docker,
+- Secrets (Home Assistant token, RabbitMQ and Postgres credentials, the first admin's password, the provider
+  secrets) never sit in a committed file: `.env` for Docker,
   user secrets for local runs.
 - Heating settings are **data**, not configuration: they live in `heating_settings` and change through the Api
   without a restart.
@@ -780,13 +917,18 @@ React 19, Material UI, React Router, TanStack Query and the SignalR client, buil
 
 | Page | Route | Uses |
 |---|---|---|
-| Dashboard | `/` | `GET sensors`, history, live readings over SignalR |
-| Heating | `/heating` | targets, status, zones (hold, boost) |
-| Schedule | `/schedule` | zones, programs, levels, holidays, controller settings |
-| Devices | `/devices` | `GET devices` |
-| Actuators | `/actuators` | actuators: kind, on/off, discovery |
+| Sign-in | (shown instead of the app) | `auth/me`, `auth/login`, `auth/register`, `auth/providers`; a waiting screen for a pending account |
+| Dashboard | `/` (all roles) | `GET sensors`, history, live readings over SignalR |
+| Heating | `/heating` (all roles; Guest read-only) | targets, status, zones (hold, boost) |
+| Schedule | `/schedule` (User, Admin) | zones, programs, levels, holidays, controller settings |
+| Devices | `/devices` (User, Admin) | `GET devices` |
+| Actuators | `/actuators` (User, Admin) | actuators: kind, on/off, discovery |
+| Users | `/users` (Admin) | accounts: role, delete |
 
-- `src/api/*` holds one module per Api area; `http.ts` turns Problem Details into errors showing `detail`.
+- `src/api/*` holds one module per Api area; `http.ts` turns Problem Details into errors showing `detail`, and sends the
+  session cookie.
+- `AuthGate` asks `GET auth/me` first and shows the app only to an account with a role. The navigation and the
+  buttons follow the role, but only as a courtesy: the Api decides.
 - `useLiveSensorReadings` keeps one SignalR connection, writes each pushed reading into the React Query cache, and
   refetches after a reconnect because readings may have been missed.
 - In Docker the app calls the Api on its own origin (nginx proxies); with `npm run dev` it calls `VITE_API_URL`.
@@ -799,7 +941,8 @@ React 19, Material UI, React Router, TanStack Query and the SignalR client, buil
 | Adapter | `HomeAssistantBridge.Tests` | Fake `HttpMessageHandler` and fake WebSocket connection: no Home Assistant needed |
 | Module + database | `SensorCatalog.Tests`, `Actuators.Tests`, `Heating.Tests` | Real Postgres in Testcontainers, fake Home Assistant behind the abstractions |
 | Messaging | `RabbitMqAdapter.Tests`, `RabbitMqAdapter.Reliability.Tests` | Real RabbitMQ in Testcontainers |
-| Api | `Api.Tests` | `WebApplicationFactory` with fake module services; checks routes, status codes, Problem Details codes, the SignalR hub, and every error catalog (`ErrorCatalogTests`). `CachedSensorReaderTests` runs the reading cache on a real in-memory `HybridCache` |
+| Accounts | `Accounts.Tests` | Real Postgres in Testcontainers and a fake browser that keeps cookies: registering, lockout, roles, the first admin, provider flows |
+| Api | `Api.Tests` | `WebApplicationFactory` with fake module services and requests signed in by an `X-Test-Role` header; checks routes, status codes, who may call what (`AuthorizationTests`), Problem Details codes, the SignalR hub, and every error catalog (`ErrorCatalogTests`). `CachedSensorReaderTests` runs the reading cache on a real in-memory `HybridCache` |
 | Frontend | `frontend/src/**/*.test.ts(x)` | Vitest + Testing Library |
 
 Run `dotnet test HomelabPlatform.slnx` from `src/` (Docker must be running) and `npm test` in `frontend/`.
@@ -839,8 +982,9 @@ own in the consuming host.
 
 **A new endpoint**
 
-Add the method to the module's interface, a thin controller action, request/response models and mappers in the
-Api, error codes for any new failure, and an Api test that checks the status and the `code`.
+Add the method to the module's interface, a thin controller action with its `[Authorize(Policy = ...)]` (without one the
+endpoint needs `Viewer`, and `AuthorizationTests` fails until the action is in its table), request/response models and
+mappers in the Api, error codes for any new failure, and an Api test that checks the status and the `code`.
 
 ## Known limitations
 
@@ -855,4 +999,8 @@ Api, error codes for any new failure, and an Api test that checks the status and
 - **Both hosts migrate the database** at startup. Fine for one Api and one Worker; deploy migrations separately
   before scaling out.
 - **Only temperature sensors** are catalogued, and only `switch.*` entities are actuators.
-- **No authentication** on the Api: it is meant for the home network only, behind the router.
+- **Accounts are the platform's own.** There is no password reset and no email check yet: an admin can only delete an
+  account, and the person registers again.
+- **Google and Facebook need https** (except `localhost`). Until the deployment has an https address, only a password
+  and GitHub work on the LAN.
+- **One role per account**, and no rights per zone: a User may change every zone.

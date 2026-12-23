@@ -7,6 +7,7 @@ WORKDIR /src
 # The Directory.* files hold the package versions and shared build settings restore needs.
 COPY Directory.Build.props Directory.Build.targets Directory.Packages.props nuget.config ./
 COPY Api/Api.csproj Api/
+COPY modules/Accounts/Accounts.csproj modules/Accounts/
 COPY modules/HomeAssistantBridge/HomeAssistantBridge.csproj modules/HomeAssistantBridge/
 COPY modules/HomeAssistantBridge.Abstractions/HomeAssistantBridge.Abstractions.csproj modules/HomeAssistantBridge.Abstractions/
 COPY modules/SensorCatalog/SensorCatalog.csproj modules/SensorCatalog/

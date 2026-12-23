@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HeatingSettings, HeatingStatus, Zone, ZoneTarget } from '../../api/heating'
-import { renderWithProviders } from '../../test/render'
+import { renderWithProviders, signedInAs } from '../../test/render'
 import { HeatingPage } from './HeatingPage'
 
 const inOneHour = new Date(Date.now() + 3_600_000).toISOString()
@@ -89,8 +89,8 @@ beforeEach(() => {
   fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname.replace('/api/v1/heating', '')
     const body = init?.body ? JSON.parse(init.body as string) : undefined
-    if (init?.method === 'PUT' && path === '/settings') {
-      settings = body
+    if (init?.method === 'PUT' && path === '/enabled') {
+      settings = { ...settings, enabled: body.enabled }
       return json(settings)
     }
     if (init?.method) return json(zones[0])
@@ -125,14 +125,14 @@ describe('HeatingPage', () => {
     expect(office.getByText(/^Boosted until/)).toBeInTheDocument()
   })
 
-  it('turns the heating on, sending the other settings unchanged', async () => {
-    renderWithProviders(<HeatingPage />)
+  it('turns the heating on', async () => {
+    renderWithProviders(<HeatingPage />, { me: signedInAs('User') })
 
     await userEvent.click(await screen.findByRole('switch'))
 
     const [url, init] = sent('PUT')[0]
-    expect(url).toMatch(/\/api\/v1\/heating\/settings$/)
-    expect(JSON.parse(init.body)).toEqual({ ...settings, enabled: true })
+    expect(url).toMatch(/\/api\/v1\/heating\/enabled$/)
+    expect(JSON.parse(init.body)).toEqual({ enabled: true })
     expect(await screen.findByText('Heating on')).toBeInTheDocument()
   })
 
@@ -201,5 +201,19 @@ describe('HeatingPage while heating is off', () => {
     expect(living.queryByText('Leads')).not.toBeInTheDocument()
     expect(living.queryByRole('button', { name: 'Hold' })).not.toBeInTheDocument()
     expect(living.getByText('Turn heating on to hold or boost.')).toBeInTheDocument()
+  })
+})
+
+describe('HeatingPage for a guest', () => {
+  it('only shows: the switch is disabled, and there is no hold, boost or cancel', async () => {
+    renderWithProviders(<HeatingPage />, { me: signedInAs('Guest') })
+
+    const living = within(await screen.findByRole('article', { name: 'Living Room' }))
+    expect(screen.getByRole('switch')).toBeDisabled()
+    expect(living.queryByRole('button', { name: 'Hold' })).not.toBeInTheDocument()
+    expect(living.queryByRole('button', { name: 'Boost' })).not.toBeInTheDocument()
+    const office = within(screen.getByRole('article', { name: 'Office' }))
+    expect(office.getByText(/^Boosted until/)).toBeInTheDocument()
+    expect(office.queryByRole('button', { name: 'Cancel boost' })).not.toBeInTheDocument()
   })
 })

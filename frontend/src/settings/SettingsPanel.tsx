@@ -8,6 +8,7 @@ import { useColorScheme } from '@mui/material/styles'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
+import { useAuth } from '../auth/useAuth'
 import { SidePanel } from '../components/SidePanel'
 import { ConfigurationTransfer } from './ConfigurationTransfer'
 
@@ -18,9 +19,13 @@ interface SettingsPanelProps {
   onClose: () => void
 }
 
-/** User settings: the theme, saved in this browser, and the configuration's export and import. */
+/**
+ * User settings: the theme, saved in this browser, and the configuration's export (not for guests) and import
+ * (administrators only).
+ */
 export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
   const { mode, setMode } = useColorScheme()
+  const { canOperate, isAdmin } = useAuth()
 
   return (
     <SidePanel
@@ -55,8 +60,12 @@ export function SettingsPanel({ open, onClose }: SettingsPanelProps) {
       <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
         Auto follows the light or dark setting of your device. Saved in this browser.
       </Typography>
-      <Divider sx={{ my: 3 }} />
-      <ConfigurationTransfer />
+      {canOperate && (
+        <>
+          <Divider sx={{ my: 3 }} />
+          <ConfigurationTransfer canImport={isAdmin} />
+        </>
+      )}
     </SidePanel>
   )
 }

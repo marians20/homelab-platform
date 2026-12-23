@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Accounts;
 using Actuators;
 using Api.Caching;
 using Api.ErrorHandling;
@@ -9,6 +10,7 @@ using Heating;
 using HomeAssistantBridge;
 using LoggingAndTelemetry;
 using Messaging.Sensors;
+using Microsoft.AspNetCore.HttpOverrides;
 using OpenTelemetry.Trace;
 using Persistence;
 using RabbitMqAdapter;
@@ -40,6 +42,19 @@ builder.Services.AddExceptionHandler<CodedExceptionHandler>();
 builder.Services.AddHomeAssistantBridge();
 builder.Services.AddSensorReadingCache(builder.Configuration);
 builder.Services.AddPersistence(builder.Configuration);
+builder.Services.AddAccounts(builder.Configuration);
+
+// A provider sign-in may send the browser back to the frontend's dev server too.
+builder.Services.Configure<AccountsOptions>(accounts => accounts.ReturnOrigins = [.. accounts.ReturnOrigins, .. allowedOrigins]);
+
+// Behind the frontend's nginx (and maybe a TLS proxy before it): use the browser's scheme and host, so the
+// addresses given to Google, GitHub and Facebook are the ones the browser sees. The proxies are on the Docker network.
+builder.Services.Configure<ForwardedHeadersOptions>(forwarded =>
+{
+    forwarded.ForwardedHeaders = ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    forwarded.KnownIPNetworks.Clear();
+    forwarded.KnownProxies.Clear();
+});
 builder.Services.AddSensorCatalog();
 builder.Services.AddActuators();
 builder.Services.AddHeating();
@@ -53,13 +68,17 @@ builder.Services.ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddSour
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseHttpsRedirection();
 app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
 
-// Enabled in every environment: the API only runs on the home network.
-app.MapOpenApi();
+// Every endpoint needs an approved account unless it says otherwise (Policies.Viewer is the fallback). The OpenAPI
+// document is for admins; Swagger UI itself is static and shows it to whoever is signed in as one.
+app.MapOpenApi().RequireAuthorization(Policies.Administrator);
 app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "Homelab Platform API v1"));
 
 app.MapControllers();

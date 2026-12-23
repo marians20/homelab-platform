@@ -9,7 +9,7 @@ namespace Api.ErrorHandling;
 /// Answers every <see cref="CodedException"/> with Problem Details carrying the error's <c>code</c>.
 /// </summary>
 /// <remarks>
-/// Not found is a 404 and a refused change a 400. A Home Assistant failure is an upstream failure: 503 when a retry
+/// Not found is a 404, a refused change a 400 and a refused sign-in a 401. A Home Assistant failure is an upstream failure: 503 when a retry
 /// may help and 502 otherwise, except an unknown sensor id, which is the caller's mistake (404). Anything else is a 500.
 /// </remarks>
 internal sealed class CodedExceptionHandler(
@@ -32,6 +32,7 @@ internal sealed class CodedExceptionHandler(
         {
             NotFoundException => (StatusCodes.Status404NotFound, "Not found"),
             ValidationException => (StatusCodes.Status400BadRequest, "Invalid request"),
+            UnauthorizedException => (StatusCodes.Status401Unauthorized, "Not signed in"),
             SensorReadException { Failure: SensorReadFailure.NotConfigured } => (StatusCodes.Status404NotFound, "Unknown sensor"),
             SensorReadException { IsTransient: true } => (StatusCodes.Status503ServiceUnavailable, "Home Assistant request failed"),
             SensorReadException => (StatusCodes.Status502BadGateway, "Home Assistant request failed"),

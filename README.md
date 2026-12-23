@@ -8,10 +8,11 @@ an HTTP API, with a background worker that polls them. Logs, metrics and traces 
 | Part | Path | What it does |
 |---|---|---|
 | **Frontend** | `frontend` | React + Material UI dashboard of the sensors, updated live over SignalR. See its [README](frontend/README.md) |
-| **Api** | `src/Api` | REST API (`GET /api/v1/devices`, `GET /api/v1/sensors`, `GET /api/v1/sensors/{id}/history`, `POST /api/v1/sensors/discover`, `GET`/`PUT /api/v1/actuators…`, `/api/v1/heating/…`, `/api/v1/settings/export`/`import`, …) with Swagger UI |
+| **Api** | `src/Api` | REST API, behind sign-in (`/api/v1/auth/…`, `/api/v1/users…`, `GET /api/v1/devices`, `GET /api/v1/sensors`, `GET /api/v1/sensors/{id}/history`, `POST /api/v1/sensors/discover`, `GET`/`PUT /api/v1/actuators…`, `/api/v1/heating/…`, `/api/v1/settings/export`/`import`, …) with Swagger UI |
 | **Worker** | `src/Worker` | Background service: checks Home Assistant health, discovers temperature sensors, polls the enabled ones and publishes their readings to RabbitMQ |
 | **Persistence** | `src/Persistence` | EF Core on PostgreSQL: the `DbContext`, entity configurations and migrations, applied at startup |
 | **HomeAssistantBridge** | `src/modules/HomeAssistantBridge` | Home Assistant adapter (REST + WebSocket). See its [README](src/modules/HomeAssistantBridge/README.md) |
+| **Accounts** | `src/modules/Accounts` | Sign-in with a password, Google, GitHub or Facebook; the roles Admin, User and Guest; the rules that say who may call what. See its [README](src/modules/Accounts/README.md) |
 | **Actuators** | `src/modules/Actuators` | Execution elements: Home Assistant switches in the database, which the platform turns on and off; the boiler relay is kind `Boiler`. See its [README](src/modules/Actuators/README.md) |
 | **Heating** | `src/modules/Heating` | The heating: zones, named levels, weekly programs, holidays, holds and boosts, all stored in the database, and the controller that switches the boiler from them every minute. See its [README](src/modules/Heating/README.md) |
 | **SensorCatalog** | `src/modules/SensorCatalog` | Temperature sensors discovered in Home Assistant, kept in the database. See its [README](src/modules/SensorCatalog/README.md) |
@@ -21,7 +22,7 @@ an HTTP API, with a background worker that polls them. Logs, metrics and traces 
 | **Messaging.Sensors** | `src/libs/Messaging.Sensors` | Sensor messages (readings, status changes) the Worker publishes and the Api consumes. See its [README](src/libs/Messaging.Sensors/README.md) |
 | **RabbitMqAdapter** | `src/libs/RabbitMqAdapter` | Publish and consume JSON messages through RabbitMQ. See its [README](src/libs/RabbitMqAdapter/README.md) |
 | **RabbitMqAdapter.Reliability** | `src/libs/RabbitMqAdapter.Reliability` | Retries and circuit breakers for RabbitMqAdapter consumers and the publisher. See its [README](src/libs/RabbitMqAdapter.Reliability/README.md) |
-| **Tests** | `src/tests` | xUnit tests. The `RabbitMqAdapter*.Tests`, `SensorCatalog.Tests`, `Actuators.Tests` and `Heating.Tests` projects start containers, so they need Docker |
+| **Tests** | `src/tests` | xUnit tests. The `RabbitMqAdapter*.Tests`, `SensorCatalog.Tests`, `Actuators.Tests`, `Accounts.Tests` and `Heating.Tests` projects start containers, so they need Docker |
 | **Infrastructure** | `docker-compose.yml`, `docker/` | Postgres, RabbitMQ, Redis, OpenTelemetry Collector, Seq, Loki, Prometheus, Tempo, Grafana |
 
 ```
@@ -47,7 +48,7 @@ Check the SDK with `dotnet --list-sdks`. If several are installed, make sure the
 ```shell
 git clone https://github.com/marians20/homelab-platform.git
 cd homelab-platform
-cp .env.example .env      # then fill in the passwords and HOME_ASSISTANT_API_KEY
+cp .env.example .env      # then fill in the passwords, HOME_ASSISTANT_API_KEY, ADMIN_EMAIL and ADMIN_PASSWORD
 ```
 
 `.env` is read by Docker Compose and is ignored by git. The Home Assistant URL and the sensor mappings are in
@@ -65,6 +66,29 @@ images.
 Open the dashboard at http://localhost:8080, Swagger at http://localhost:5080/swagger and Grafana at
 http://localhost:3000. All URLs are in the
 [table below](#urls).
+
+### First run: sign in
+
+The platform asks everyone to sign in. A new system has no accounts, so:
+
+1. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` (10 characters or more) in `.env` before the first start. At startup, while
+   nobody is an admin, the Api creates that account and makes it Admin. It never changes the password of an account
+   that exists.
+2. Open http://localhost:8080 and sign in with them.
+3. Other people create an account on the same screen, or continue with Google, GitHub or Facebook if you set those up.
+   Their account **sees nothing** until you open **Users** and give it a role: Admin, User or Guest.
+
+| Role | Can |
+|---|---|
+| Guest | Look at the Dashboard and the Heating page |
+| User | Run the house: temperatures, schedules, zones, holidays, holds, heating on or off, switching actuators, exporting the configuration |
+| Admin | Everything, plus the accounts, the controller's settings, discovery, actuator kinds and importing a configuration |
+
+Swagger UI needs an Admin session for the OpenAPI document it loads. Sign in on the frontend first, then open Swagger
+on the same host name: the cookie is shared across ports.
+
+Google, GitHub and Facebook stay off until their id and secret are in `.env`. How to register the app with each one,
+and the redirect address to give it, is in the [Accounts README](src/modules/Accounts/README.md#setting-a-provider-up).
 
 ### 3. Run the Api or Worker from your IDE (optional)
 
@@ -127,9 +151,9 @@ description pattern in its `Error` class. The Api answers them as Problem Detail
 
 | Service | URL | Login | Notes |
 |---|---|---|---|
-| Frontend (Docker) | http://localhost:8080 | | nginx serving the React build |
+| Frontend (Docker) | http://localhost:8080 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env` | nginx serving the React build |
 | Frontend (dev server) | http://localhost:5173 | | `npm run dev` in `frontend/` |
-| Api / Swagger UI (Docker) | http://localhost:5080/swagger | | Port 5000 is taken on macOS by AirPlay Receiver |
+| Api / Swagger UI (Docker) | http://localhost:5080/swagger | `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env` (sign in on the frontend) | Port 5000 is taken on macOS by AirPlay Receiver. The OpenAPI document needs an Admin session |
 | Api / Swagger UI (IDE, `http`) | http://localhost:5114/swagger | | |
 | Api / Swagger UI (IDE, `https`) | https://localhost:7292/swagger | | |
 | OpenAPI document | `<api>/openapi/v1.json` | | |
@@ -160,6 +184,7 @@ an environment variable, using `__` for nesting (e.g. `Observability__SeqUrl`).
 | `ActuatorDiscovery` (Worker) | `IntervalMinutes` between two switch discovery runs (default 60) |
 | `HeatingController` (Worker) | `IntervalSeconds` between two heating controller runs (default 60) |
 | `SensorDiscovery` (Worker) | `IntervalMinutes` between two discovery runs (default 60) |
+| `Accounts` (Api) | The first admin (`Admin:Email`, `Admin:Password`) and the Google, GitHub and Facebook apps (`ClientId`, `ClientSecret`). Docker Compose sets them from `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `GOOGLE_CLIENT_ID`, … in `.env`. See the [Accounts README](src/modules/Accounts/README.md#settings) |
 | `Cors:AllowedOrigins` (Api) | Origins allowed to call the Api and its SignalR hub: the Vite dev server. The frontend container needs none, its nginx proxies the Api |
 | `RabbitMq` | Broker `Host`, `Port`, `UserName`, `Password` (Docker Compose sets them from `.env`) |
 | `Serilog` | Log levels (`MinimumLevel`, `Override`) |
@@ -281,7 +306,7 @@ are flagged `missing`, never deleted. `GET /api/v1/sensors` lists them with thei
 Zones, levels, weekly programs, holidays and manual holds/boosts live in Postgres and are set through
 `/api/v1/heating/…`. The Worker's controller switches the boiler from them every minute; what it decided and why is
 at `GET /api/v1/heating/status`. Heating starts **off**: the controller then leaves the relay alone unless a zone
-falls below the frost floor (5 °C). Turn it on with `PUT /api/v1/heating/settings`. The whole configuration can be
+falls below the frost floor (5 °C). Turn it on with `PUT /api/v1/heating/enabled` (User or Admin; the Heating page has the switch); the controller's tuning is `PUT /api/v1/heating/settings` (Admin). The whole configuration can be
 exported to a JSON file and imported on another machine from the Settings panel (`/api/v1/settings/export`,
 `/api/v1/settings/import`); the import keeps the target's heating on or off as it was. See the
 [Heating README](src/modules/Heating/README.md).
@@ -295,4 +320,9 @@ exported to a JSON file and imported on another machine from the Settings panel 
 | `container name "/seq" is already in use` | A container with that name exists outside this compose project. Remove it (`docker rm seq`) or rename the service |
 | Swagger: `Failed to fetch /openapi/v1.json` | Open Swagger on the https URL, or make sure `UseHttpsRedirection` runs before Swagger in `Program.cs` |
 | Home Assistant calls return 401 | Token missing or wrong: check `.env` (Docker) or user secrets (IDE) |
+| Every Api call answers 401 or 403 | Not signed in (401), or the account has no role yet (403): an admin gives it one on the Users page |
+| No admin to sign in with | `ADMIN_EMAIL` / `ADMIN_PASSWORD` were empty at the first start, or the password was under 10 characters (the Api logs why). Set them in `.env` and restart the Api: it only acts while nobody is an admin |
+| A provider's button is missing | Its id or secret is empty in `.env`. Restart the Api with `--build` after setting it |
+| A provider says the redirect address does not match | The address registered with the provider must be exactly `<address in the browser>/api/v1/auth/signin-<provider>`. See the [Accounts README](src/modules/Accounts/README.md#setting-a-provider-up) |
+| Swagger: `Failed to fetch /openapi/v1.json` (403 or 401) | Sign in as an Admin on the frontend first, same host name |
 | No metrics in Grafana | Check http://localhost:9091/targets: the `otel-collector` target must be **UP** |

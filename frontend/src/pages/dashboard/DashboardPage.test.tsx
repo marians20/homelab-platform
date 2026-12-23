@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Sensor } from '../../api/sensors'
-import { renderWithProviders } from '../../test/render'
+import { renderWithProviders, signedInAs } from '../../test/render'
 import { DashboardPage } from './DashboardPage'
 
 vi.mock('../../api/useLiveSensorReadings', () => ({ useLiveSensorReadings: () => 'live' }))
@@ -64,5 +64,16 @@ describe('DashboardPage', () => {
     renderWithProviders(<DashboardPage />)
 
     expect(await screen.findByText(/Could not load the sensors: boom/)).toBeInTheDocument()
+  })
+})
+
+describe('DashboardPage for a user', () => {
+  it('offers no discovery, which is for administrators', async () => {
+    mockApi({ '/api/v1/sensors': [] })
+
+    renderWithProviders(<DashboardPage />, { me: signedInAs('User') })
+
+    expect(await screen.findByText(/An administrator has to run a discovery/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Discover sensors' })).not.toBeInTheDocument()
   })
 })

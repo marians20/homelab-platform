@@ -39,6 +39,7 @@ import {
   type Zone,
 } from '../../api/heating'
 import { getSensors, sensorsQueryKey } from '../../api/sensors'
+import { useAuth } from '../../auth/useAuth'
 import { Loader } from '../../components/Loader'
 import { useNow } from '../../utils/useNow'
 import { celsius } from '../heating/format'
@@ -72,13 +73,15 @@ const period = (h: Holiday) => {
 
 /**
  * The heating's set-up: the level temperatures, each zone's week (edited in the side panel), the zones themselves,
- * holidays and away periods, and the controller's settings.
+ * holidays and away periods, and the controller's settings (administrators only).
  */
 export function SchedulePage() {
   const queryClient = useQueryClient()
   const now = useNow(60_000)
   const [panel, setPanel] = useState<Panel>(null)
   const [message, setMessage] = useState<string | null>(null)
+  // The controller's settings are for administrators only.
+  const { isAdmin } = useAuth()
 
   const zones = useQuery({ queryKey: heatingZonesQueryKey, queryFn: getHeatingZones })
   const levels = useQuery({ queryKey: heatingLevelsQueryKey, queryFn: getHeatingLevels })
@@ -116,9 +119,11 @@ export function SchedulePage() {
         <Typography variant="h5" component="h1" sx={{ flexGrow: 1 }}>
           Schedule
         </Typography>
-        <Button startIcon={<TuneIcon />} disabled={!settings.data} onClick={() => open({ kind: 'settings' })}>
-          Controller settings
-        </Button>
+        {isAdmin && (
+          <Button startIcon={<TuneIcon />} disabled={!settings.data} onClick={() => open({ kind: 'settings' })}>
+            Controller settings
+          </Button>
+        )}
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => open({ kind: 'zone', zone: 'new' })}>
           Add zone
         </Button>
@@ -292,7 +297,7 @@ export function SchedulePage() {
           />
         </>
       )}
-      {settings.data && (
+      {isAdmin && settings.data && (
         <ControllerSettingsPanel
           open={panel?.kind === 'settings'}
           settings={settings.data}

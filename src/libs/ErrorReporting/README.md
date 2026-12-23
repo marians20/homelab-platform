@@ -11,6 +11,7 @@ so a client can branch on it without reading the message.
 | `ErrorDefinition` | One error: `Code` (e.g. `HEAT-0001`) and `Pattern` with named placeholders (`There is no heating zone {ZoneId}.`). `Format(values)` fills them in order, with the invariant culture; a placeholder may carry a format, as in `{Time:HH\:mm}` |
 | `CodedException` | The base of every coded exception: its `Code` and the filled-in message. Answered with a 500 |
 | `NotFoundException` | What the caller asked for does not exist. Answered with a 404 |
+| `UnauthorizedException` | The caller could not be signed in, e.g. a wrong password. Answered with a 401 |
 | `ValidationException` | A change that makes no sense. Answered with a 400 |
 
 `SensorReadException` (HomeAssistantBridge.Abstractions) is a `CodedException` too: its `Failure` decides between

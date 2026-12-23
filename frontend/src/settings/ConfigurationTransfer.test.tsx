@@ -45,7 +45,7 @@ describe('ConfigurationTransfer', () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
       expect(this.download).toBe('homelab-settings-2026-12-08.json')
     })
-    renderWithProviders(<ConfigurationTransfer />)
+    renderWithProviders(<ConfigurationTransfer canImport />)
 
     await userEvent.click(screen.getByRole('button', { name: 'Export' }))
 
@@ -55,7 +55,7 @@ describe('ConfigurationTransfer', () => {
   })
 
   it('says what a file holds, and replaces the configuration only once confirmed', async () => {
-    renderWithProviders(<ConfigurationTransfer />)
+    renderWithProviders(<ConfigurationTransfer canImport />)
 
     await pickFile(JSON.stringify(exported))
 
@@ -70,7 +70,7 @@ describe('ConfigurationTransfer', () => {
   })
 
   it('imports nothing when cancelled', async () => {
-    renderWithProviders(<ConfigurationTransfer />)
+    renderWithProviders(<ConfigurationTransfer canImport />)
 
     await pickFile(JSON.stringify(exported))
     await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
@@ -80,7 +80,7 @@ describe('ConfigurationTransfer', () => {
   })
 
   it('refuses a file that is not an exported configuration', async () => {
-    renderWithProviders(<ConfigurationTransfer />)
+    renderWithProviders(<ConfigurationTransfer canImport />)
 
     await pickFile('{"zones": "nope"}')
     expect(await screen.findByText('This file is not an exported configuration.')).toBeInTheDocument()
@@ -92,7 +92,7 @@ describe('ConfigurationTransfer', () => {
 
   it('shows why the Api refused the file', async () => {
     importAnswer = new Response(JSON.stringify({ detail: "There are two zones named 'Office'." }), { status: 400 })
-    renderWithProviders(<ConfigurationTransfer />)
+    renderWithProviders(<ConfigurationTransfer canImport />)
 
     await pickFile(JSON.stringify(exported))
     await userEvent.click(await screen.findByRole('button', { name: 'Replace' }))

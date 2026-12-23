@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Actuator } from '../../api/actuators'
-import { renderWithProviders } from '../../test/render'
+import { renderWithProviders, signedInAs } from '../../test/render'
 import { ActuatorsPage } from './ActuatorsPage'
 
 const actuator = (id: string, extra: Partial<Actuator>): Actuator => ({
@@ -127,5 +127,17 @@ describe('ActuatorsPage', () => {
     await userEvent.click(await screen.findByRole('switch', { name: 'Turn Centrala on' }))
 
     expect(await screen.findByText('relay offline')).toBeInTheDocument()
+  })
+})
+
+describe('ActuatorsPage for a user', () => {
+  it('switches, but shows the kind instead of a select, and offers no discovery', async () => {
+    renderWithProviders(<ActuatorsPage />, { me: signedInAs('User') })
+
+    const boiler = within(await screen.findByRole('article', { name: 'Centrala' }))
+    expect(boiler.getByRole('switch', { name: 'Turn Centrala on' })).toBeEnabled()
+    expect(boiler.queryByRole('combobox')).not.toBeInTheDocument()
+    expect(boiler.getByText('Boiler')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Discover switches' })).not.toBeInTheDocument()
   })
 })

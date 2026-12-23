@@ -16,7 +16,7 @@ partial class HomelabDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223064527_AddZoneValves";
+    public override string LastMigrationId => "20261223072940_AddAccounts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,159 @@ partial class HomelabDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("FriendlyName")
+                    .HasColumnType("text")
+                    .HasColumnName("friendly_name");
+
+                b.Property<string>("Xml")
+                    .HasColumnType("text")
+                    .HasColumnName("xml");
+
+                b.HasKey("Id")
+                    .HasName("pk_data_protection_keys");
+
+                b.ToTable("data_protection_keys");
+            });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<int>", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("ClaimType")
+                    .HasColumnType("text")
+                    .HasColumnName("claim_type");
+
+                b.Property<string>("ClaimValue")
+                    .HasColumnType("text")
+                    .HasColumnName("claim_value");
+
+                b.Property<int>("RoleId")
+                    .HasColumnType("integer")
+                    .HasColumnName("role_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_role_claims");
+
+                b.HasIndex("RoleId")
+                    .HasDatabaseName("ix_role_claims_role_id");
+
+                b.ToTable("role_claims");
+            });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<int>", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("ClaimType")
+                    .HasColumnType("text")
+                    .HasColumnName("claim_type");
+
+                b.Property<string>("ClaimValue")
+                    .HasColumnType("text")
+                    .HasColumnName("claim_value");
+
+                b.Property<int>("UserId")
+                    .HasColumnType("integer")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_user_claims");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_user_claims_user_id");
+
+                b.ToTable("user_claims");
+            });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<int>", b =>
+            {
+                b.Property<string>("LoginProvider")
+                    .HasColumnType("text")
+                    .HasColumnName("login_provider");
+
+                b.Property<string>("ProviderKey")
+                    .HasColumnType("text")
+                    .HasColumnName("provider_key");
+
+                b.Property<string>("ProviderDisplayName")
+                    .HasColumnType("text")
+                    .HasColumnName("provider_display_name");
+
+                b.Property<int>("UserId")
+                    .HasColumnType("integer")
+                    .HasColumnName("user_id");
+
+                b.HasKey("LoginProvider", "ProviderKey")
+                    .HasName("pk_user_logins");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_user_logins_user_id");
+
+                b.ToTable("user_logins");
+            });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserRole<int>", b =>
+            {
+                b.Property<int>("UserId")
+                    .HasColumnType("integer")
+                    .HasColumnName("user_id");
+
+                b.Property<int>("RoleId")
+                    .HasColumnType("integer")
+                    .HasColumnName("role_id");
+
+                b.HasKey("UserId", "RoleId")
+                    .HasName("pk_user_roles");
+
+                b.HasIndex("RoleId")
+                    .HasDatabaseName("ix_user_roles_role_id");
+
+                b.ToTable("user_roles");
+            });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<int>", b =>
+            {
+                b.Property<int>("UserId")
+                    .HasColumnType("integer")
+                    .HasColumnName("user_id");
+
+                b.Property<string>("LoginProvider")
+                    .HasColumnType("text")
+                    .HasColumnName("login_provider");
+
+                b.Property<string>("Name")
+                    .HasColumnType("text")
+                    .HasColumnName("name");
+
+                b.Property<string>("Value")
+                    .HasColumnType("text")
+                    .HasColumnName("value");
+
+                b.HasKey("UserId", "LoginProvider", "Name")
+                    .HasName("pk_user_tokens");
+
+                b.ToTable("user_tokens");
+            });
 
         modelBuilder.Entity("Persistence.Entities.Actuator", b =>
             {
@@ -484,6 +637,63 @@ partial class HomelabDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("heating_zone_status");
             });
 
+        modelBuilder.Entity("Persistence.Entities.Role", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("ConcurrencyStamp")
+                    .IsConcurrencyToken()
+                    .HasColumnType("text")
+                    .HasColumnName("concurrency_stamp");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("name");
+
+                b.Property<string>("NormalizedName")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("normalized_name");
+
+                b.HasKey("Id")
+                    .HasName("pk_roles");
+
+                b.HasIndex("NormalizedName")
+                    .IsUnique()
+                    .HasDatabaseName("RoleNameIndex");
+
+                b.ToTable("roles");
+
+                b.HasData(
+                    new
+                    {
+                        Id = 1,
+                        ConcurrencyStamp = "seed-admin",
+                        Name = "Admin",
+                        NormalizedName = "ADMIN"
+                    },
+                    new
+                    {
+                        Id = 2,
+                        ConcurrencyStamp = "seed-user",
+                        Name = "User",
+                        NormalizedName = "USER"
+                    },
+                    new
+                    {
+                        Id = 3,
+                        ConcurrencyStamp = "seed-guest",
+                        Name = "Guest",
+                        NormalizedName = "GUEST"
+                    });
+            });
+
         modelBuilder.Entity("Persistence.Entities.TemperatureSensor", b =>
             {
                 var id = b.Property<int>("Id")
@@ -551,6 +761,103 @@ partial class HomelabDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("temperature_sensors");
             });
 
+        modelBuilder.Entity("Persistence.Entities.User", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<int>("AccessFailedCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("access_failed_count");
+
+                b.Property<string>("ConcurrencyStamp")
+                    .IsConcurrencyToken()
+                    .HasColumnType("text")
+                    .HasColumnName("concurrency_stamp");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("DisplayName")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("display_name");
+
+                b.Property<string>("Email")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("email");
+
+                b.Property<bool>("EmailConfirmed")
+                    .HasColumnType("boolean")
+                    .HasColumnName("email_confirmed");
+
+                b.Property<DateTimeOffset?>("LastLoginAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_login_at");
+
+                b.Property<bool>("LockoutEnabled")
+                    .HasColumnType("boolean")
+                    .HasColumnName("lockout_enabled");
+
+                b.Property<DateTimeOffset?>("LockoutEnd")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("lockout_end");
+
+                b.Property<string>("NormalizedEmail")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("normalized_email");
+
+                b.Property<string>("NormalizedUserName")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("normalized_user_name");
+
+                b.Property<string>("PasswordHash")
+                    .HasColumnType("text")
+                    .HasColumnName("password_hash");
+
+                b.Property<string>("PhoneNumber")
+                    .HasColumnType("text")
+                    .HasColumnName("phone_number");
+
+                b.Property<bool>("PhoneNumberConfirmed")
+                    .HasColumnType("boolean")
+                    .HasColumnName("phone_number_confirmed");
+
+                b.Property<string>("SecurityStamp")
+                    .HasColumnType("text")
+                    .HasColumnName("security_stamp");
+
+                b.Property<bool>("TwoFactorEnabled")
+                    .HasColumnType("boolean")
+                    .HasColumnName("two_factor_enabled");
+
+                b.Property<string>("UserName")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)")
+                    .HasColumnName("user_name");
+
+                b.HasKey("Id")
+                    .HasName("pk_users");
+
+                b.HasIndex("NormalizedEmail")
+                    .HasDatabaseName("EmailIndex");
+
+                b.HasIndex("NormalizedUserName")
+                    .IsUnique()
+                    .HasDatabaseName("UserNameIndex");
+
+                b.ToTable("users");
+            });
+
         modelBuilder.Entity("heating_zone_sensors", b =>
             {
                 b.Property<int>("sensor_id")
@@ -587,6 +894,63 @@ partial class HomelabDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_heating_zone_valves_zone_id");
 
                 b.ToTable("heating_zone_valves");
+            });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<int>", b =>
+            {
+                b.HasOne("Persistence.Entities.Role", null)
+                    .WithMany()
+                    .HasForeignKey("RoleId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_role_claims_asp_net_roles_role_id");
+            });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<int>", b =>
+            {
+                b.HasOne("Persistence.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_user_claims_asp_net_users_user_id");
+            });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<int>", b =>
+            {
+                b.HasOne("Persistence.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_user_logins_users_user_id");
+            });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserRole<int>", b =>
+            {
+                b.HasOne("Persistence.Entities.Role", null)
+                    .WithMany()
+                    .HasForeignKey("RoleId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_user_roles_roles_role_id");
+
+                b.HasOne("Persistence.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_user_roles_users_user_id");
+            });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<int>", b =>
+            {
+                b.HasOne("Persistence.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_user_tokens_users_user_id");
             });
 
         modelBuilder.Entity("Persistence.Entities.HeatingHoliday", b =>

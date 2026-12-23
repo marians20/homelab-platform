@@ -1,4 +1,6 @@
+using Accounts;
 using Heating;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Controllers;
@@ -9,6 +11,7 @@ namespace Api.Controllers;
 public class HeatingHolidaysController(IHeatingHolidays holidays) : ControllerBase
 {
     /// <summary>Lists the holidays that have not ended.</summary>
+    [Authorize(Policy = Policies.Viewer)]
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<HolidayInfo>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<HolidayInfo>>> List(CancellationToken cancellationToken) =>
@@ -17,6 +20,7 @@ public class HeatingHolidaysController(IHeatingHolidays holidays) : ControllerBa
     /// <summary>Adds a holiday: a period, a level, and one zone or (with no zone) every zone.</summary>
     /// <param name="holiday">What it is.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
+    [Authorize(Policy = Policies.Operator)]
     [HttpPost]
     [ProducesResponseType<HolidayInfo>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -30,6 +34,7 @@ public class HeatingHolidaysController(IHeatingHolidays holidays) : ControllerBa
     /// <param name="id">Its id.</param>
     /// <param name="holiday">What it is now.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
+    [Authorize(Policy = Policies.Operator)]
     [HttpPut("{id:int}")]
     [ProducesResponseType<HolidayInfo>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -40,6 +45,7 @@ public class HeatingHolidaysController(IHeatingHolidays holidays) : ControllerBa
     /// <summary>Deletes a holiday.</summary>
     /// <param name="id">Its id.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
+    [Authorize(Policy = Policies.Operator)]
     [HttpDelete("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
