@@ -19,16 +19,16 @@ public interface IHeatingZones
     /// <param name="zone">What the zone is.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The new zone.</returns>
-    /// <exception cref="ErrorReporting.ValidationException">The name is taken, a sensor is unknown or a temperature is out of range.</exception>
+    /// <exception cref="ErrorReporting.ValidationException">The name is taken, a sensor or valve is unknown, a valve is the boiler, or a temperature is out of range.</exception>
     Task<ZoneInfo> CreateAsync(ZoneDefinition zone, CancellationToken cancellationToken = default);
 
-    /// <summary>Changes a zone's name, minimum, sensors and level temperatures. Its program and override are kept.</summary>
+    /// <summary>Changes a zone's name, minimum, sensors, level temperatures and valves. Its program and override are kept.</summary>
     /// <param name="id">The zone's id.</param>
     /// <param name="zone">What the zone is now.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The zone.</returns>
     /// <exception cref="ErrorReporting.NotFoundException">No zone has that id.</exception>
-    /// <exception cref="ErrorReporting.ValidationException">The name is taken, a sensor is unknown or a temperature is out of range.</exception>
+    /// <exception cref="ErrorReporting.ValidationException">The name is taken, a sensor or valve is unknown, a valve is the boiler, or a temperature is out of range.</exception>
     Task<ZoneInfo> UpdateAsync(int id, ZoneDefinition zone, CancellationToken cancellationToken = default);
 
     /// <summary>Deletes a zone, with its program, override and the holidays set for it alone.</summary>

@@ -46,7 +46,8 @@ internal sealed class SettingsTransfer(
                     z.MinimumTemperature,
                     z.Sensors.Select(s => s.LogicalId).Order(StringComparer.Ordinal).ToList(),
                     z.LevelTemperatures.ToDictionary(l => l.Level, l => l.Temperature),
-                    HeatingZones.ToProgram(z.SwitchPoints)))
+                    HeatingZones.ToProgram(z.SwitchPoints),
+                    z.Valves.Select(a => a.LogicalId).Order(StringComparer.Ordinal).ToList()))
                 .ToList(),
             holidays
                 .Select(h => new HolidaySettings(h.Name, h.Start, h.End, h.Level, h.Priority, h.ZoneId is { } id ? zoneNames[id] : null))
@@ -205,6 +206,11 @@ internal sealed class SettingsTransfer(
         await db.HeatingHolidays.ExecuteDeleteAsync(cancellationToken);
         await db.HeatingZones.ExecuteDeleteAsync(cancellationToken);
 
+        // The boiler as the file sets it up, after the actuators' kinds were taken from it.
+        var boilerId = settings.BoilerActuatorId
+            ?? actuators.Values.Where(a => a.Kind == ActuatorKind.Boiler).Select(a => a.LogicalId).FirstOrDefault();
+        bool IsValve(string id) => actuators.ContainsKey(id) && id != boilerId;
+
         var zones = file.Zones
             .Select(z => new HeatingZone
             {
@@ -215,6 +221,11 @@ internal sealed class SettingsTransfer(
                     .Where(s => sensors.ContainsKey(s))
                     .Select(s => sensors[s])
                     .ToList(),
+                Valves = (z.ValveIds ?? [])
+                    .Distinct(StringComparer.Ordinal)
+                    .Where(IsValve)
+                    .Select(a => actuators[a])
+                    .ToList(),
                 LevelTemperatures = z.LevelTemperatures.Select(l => new HeatingZoneLevel { Level = l.Key, Temperature = l.Value }).ToList(),
                 SwitchPoints = z.Program.Select(HeatingZones.ToRow).ToList(),
             })
@@ -223,6 +234,12 @@ internal sealed class SettingsTransfer(
         warnings.AddRange(file.Zones.SelectMany(z => z.SensorIds
             .Where(s => !sensors.ContainsKey(s))
             .Select(s => $"The sensor '{s}' of '{z.Name.Trim()}' is not here: the zone was imported without it.")));
+        warnings.AddRange(file.Zones.SelectMany(z => (z.ValveIds ?? [])
+            .Distinct(StringComparer.Ordinal)
+            .Where(a => !IsValve(a))
+            .Select(a => actuators.ContainsKey(a)
+                ? $"The valve '{a}' of '{z.Name.Trim()}' is the boiler here: the zone was imported without it."
+                : $"The valve '{a}' of '{z.Name.Trim()}' is not here: the zone was imported without it.")));
         await db.SaveChangesAsync(cancellationToken);
 
         var zoneIds = zones.ToDictionary(z => z.Name, z => z.Id, StringComparer.OrdinalIgnoreCase);

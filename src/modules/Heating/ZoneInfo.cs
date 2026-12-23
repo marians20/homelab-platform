@@ -10,6 +10,7 @@ namespace Heating;
 /// <param name="LevelTemperatures">Levels it heats to a temperature of its own.</param>
 /// <param name="Program">The weekly program, ordered by time.</param>
 /// <param name="Override">The manual hold or boost, if one is running.</param>
+/// <param name="ValveIds">The logical ids of its valves, which open while it asks for heat.</param>
 public sealed record ZoneInfo(
     int Id,
     string Name,
@@ -17,4 +18,5 @@ public sealed record ZoneInfo(
     IReadOnlyList<string> SensorIds,
     IReadOnlyDictionary<HeatingLevel, decimal> LevelTemperatures,
     IReadOnlyList<SwitchPointInfo> Program,
-    OverrideInfo? Override);
+    OverrideInfo? Override,
+    IReadOnlyList<string> ValveIds);

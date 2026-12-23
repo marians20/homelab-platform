@@ -1,7 +1,7 @@
 # Actuators
 
 The execution elements: Home Assistant switches (`switch.*`) kept in the database, which the platform can turn on and
-off. The boiler relay (`switch.centrala`) is the first one with a job: its kind is `Boiler`.
+off. The boiler relay (`switch.centrala`) has the kind `Boiler`; the zones' electrovalves have the kind `Valve`.
 
 ## What it does
 
@@ -10,7 +10,8 @@ off. The boiler relay (`switch.centrala`) is the first one with a job: its kind 
   - A new switch is added with **no kind**.
   - A known one gets its name and area refreshed, and `LastSeenAt` set.
   - A switch no longer found is flagged **missing**, never deleted. Its kind is kept, and the flag clears when it comes back.
-- **Kind** (`SetKindAsync`) says what a switch drives. Today there is one kind, `Boiler`; clear it with `null`.
+- **Kind** (`SetKindAsync`) says what a switch drives: `Boiler` or `Valve` (a heating zone's electrovalve); clear it
+  with `null`. `Valve` is a label for people and for sorting: a zone can use any switch but the boiler as a valve.
 - **Listing** (`ListAsync`) returns every actuator with its current state (`On`, `Off`, `Unavailable`, `Unknown`),
   read from Home Assistant in one call.
 - **Switching** (`SwitchAsync`) turns an actuator on or off through Home Assistant's `switch.turn_on` /

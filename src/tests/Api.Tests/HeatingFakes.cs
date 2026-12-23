@@ -65,7 +65,7 @@ public sealed class FakeHeatingZones : IHeatingZones
         }
 
         Created.Add(zone);
-        var created = new ZoneInfo(Zones.Count + 1, zone.Name, zone.MinimumTemperature, zone.SensorIds ?? [], new Dictionary<HeatingLevel, decimal>(), [], null);
+        var created = new ZoneInfo(Zones.Count + 1, zone.Name, zone.MinimumTemperature, zone.SensorIds ?? [], new Dictionary<HeatingLevel, decimal>(), [], null, zone.ValveIds ?? []);
         Zones.Add(created);
         return Task.FromResult(created);
     }

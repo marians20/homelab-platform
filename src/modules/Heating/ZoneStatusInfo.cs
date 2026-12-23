@@ -14,6 +14,10 @@ namespace Heating;
 /// <param name="LeadDemand">Whether it asked for heat to reach its target.</param>
 /// <param name="GuardDemand">Whether it asked for heat because it was below its minimum.</param>
 /// <param name="EvaluatedAt">When the controller looked at it.</param>
+/// <param name="ValvesOpen">
+/// Whether the controller had its valves open; <c>null</c> when the zone has no valves, or the controller left them
+/// alone because heating is off.
+/// </param>
 public sealed record ZoneStatusInfo(
     int ZoneId,
     string Name,
@@ -25,4 +29,5 @@ public sealed record ZoneStatusInfo(
     bool Lead,
     bool LeadDemand,
     bool GuardDemand,
-    DateTimeOffset EvaluatedAt);
+    DateTimeOffset EvaluatedAt,
+    bool? ValvesOpen);

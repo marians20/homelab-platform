@@ -18,6 +18,23 @@ public sealed class PostgresFixture : IAsyncLifetime
     /// <summary>Gets the level temperatures as the migration left them.</summary>
     public IReadOnlyDictionary<HeatingLevel, decimal> SeededLevels { get; private set; } = null!;
 
+    /// <summary>Adds valve actuators: <c>living-valve</c> is <c>switch.living_valve</c>.</summary>
+    public static async Task AddValvesAsync(IServiceProvider services, params string[] ids)
+    {
+        await using var db = await services.GetRequiredService<IDbContextFactory<HomelabDbContext>>().CreateDbContextAsync();
+        db.Actuators.AddRange(ids.Select(id => new Actuator
+        {
+            LogicalId = id,
+            EntityId = ValveEntityId(id),
+            Name = id,
+            Kind = ActuatorKind.Valve,
+        }));
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>The entity id <see cref="AddValvesAsync"/> gives a valve.</summary>
+    public static string ValveEntityId(string id) => $"switch.{id.Replace('-', '_')}";
+
     public async Task InitializeAsync()
     {
         await _container.StartAsync();

@@ -1,7 +1,8 @@
 # Heating
 
 The heating: zones, named levels, weekly programs, holidays, and manual holds and boosts, all stored in the database
-and changed through the Api; and the **controller** in the Worker that switches the boiler from them every minute.
+and changed through the Api; and the **controller** in the Worker that switches the boiler and the zones' valves from
+them every minute.
 
 ## Model
 
@@ -10,13 +11,14 @@ and changed through the Api; and the **controller** in the Worker that switches 
 | `heating_levels` | The four levels and their temperatures: Comfort 21, Eco 18, Night 17, Frost 7 °C |
 | `heating_zones` | A zone's name (unique) and **minimum temperature** (default 16 °C): below it, the zone starts the boiler whatever the schedule says |
 | `heating_zone_sensors` | The temperature sensors of a zone; the zone's temperature is their average |
+| `heating_zone_valves` | The valves (electrovalves, actuators) of a zone: open while it asks for heat. Zones may share a valve |
 | `heating_zone_levels` | A zone's own temperature for a level, in place of the shared one (e.g. Bedroom Comfort 20) |
 | `heating_switch_points` | The weekly program: days, local time, level, and whether the zone **leads** (decides when the boiler runs) |
 | `heating_holidays` | Holidays and away periods: start, end, level, priority, and one zone or every zone |
 | `heating_overrides` | A zone's manual hold (a temperature until a time) or boost (heat for N minutes) |
 | `heating_settings` | One row: the global switch, the boiler actuator, the time zone, and the controller's settings below |
 | `heating_status` | One row: what the controller last decided about the boiler, when it last switched it, and why |
-| `heating_zone_status` | Each zone as the controller last saw it: temperature, target, and whether it asked for heat |
+| `heating_zone_status` | Each zone as the controller last saw it: temperature, target, whether it asked for heat, and whether its valves were open |
 
 The migration seeds these settings. **Heating starts off**, so a deploy never starts driving the boiler by itself.
 
@@ -74,20 +76,33 @@ The first rule that applies wins (`TargetResolver`):
 5. **The relay** (the actuator in `boilerActuatorId`, else the only one of kind `Boiler`) is set when it differs
    from the decision. Each switch is logged with its reason, e.g. `On: Office is 15.8 °C, below its minimum
    16.0 °C`. The run is saved in `heating_status` and `heating_zone_status`.
+6. **The valves** (`ValveDecision`). A valve is open while **any** zone it belongs to asks for heat (step 3), and
+   closed otherwise, so zones that share a valve keep it open for each other. The valves that open are switched
+   before the relay, and the ones that close after it, so the boiler is never on against valves just closed. Two
+   more rules:
+   - While the boiler runs with no zone asking (its minimum on time), the valves open now stay open; if none is,
+     all of them open. The boiler never pumps against closed valves. This only applies when every zone has valves:
+     a zone without valves is a circuit that is always open.
+   - A zone that asks while the boiler waits out its minimum off time already gets its valves open.
 
-Who owns the relay:
+   Valves flagged missing by discovery, and the boiler, are never switched as valves. A zone without valves works
+   as before: it only starts the boiler.
 
-- **Heating on:** the controller does. A relay switched by hand is set back on the next run.
-- **Heating off:** the controller leaves the relay alone, unless a zone falls below the frost floor. It then turns
-  the boiler on, and off again once that zone is warm.
+Who owns the relay and the valves:
 
-If Home Assistant can't be read or the relay can't be set, the run is skipped (logged as a warning). The relay
-keeps its state and the next run tries again.
+- **Heating on:** the controller does. A relay or valve switched by hand is set back on the next run.
+- **Heating off:** the controller leaves them alone, unless a zone falls below the frost floor. It then opens that
+  zone's valves (closing the others) and turns the boiler on, and turns it off again once that zone is warm.
+
+If Home Assistant can't be read or a relay or valve can't be set, the run is skipped (logged as a warning). What
+was not switched yet keeps its state and the next run tries again.
 
 `GET /api/v1/heating/status` shows the last decision, its reason, and each zone as the controller saw it.
 
-In the frontend, the **Heating** page shows the boiler, the zones and hold / boost, and the **Schedule** page edits
-everything above: levels, zones, weekly programs, holidays and the controller's settings.
+In the frontend, the **Heating** page shows the boiler, the zones (with whether their valves are open) and hold /
+boost, and the **Schedule** page edits everything above: levels, zones with their sensors and valves, weekly
+programs, holidays and the controller's settings. On the **Actuators** page, mark the electrovalves as kind
+`Zone valve`; while heating is on, the valves the zones use are locked there like the boiler.
 
 ## API
 
@@ -97,7 +112,7 @@ everything above: levels, zones, weekly programs, holidays and the controller's 
 | `GET`/`PUT /api/v1/heating/levels` | Reads the levels, or changes the ones sent: `{ "Comfort": 21.5 }` |
 | `GET /api/v1/heating/targets` | Every zone's target right now |
 | `GET /api/v1/heating/status` | What the controller last decided about the boiler, why, and each zone as it saw it |
-| `GET`/`POST /api/v1/heating/zones` | Lists the zones, or adds one: `{ "name": "Office", "sensorIds": ["office-temperature"] }` |
+| `GET`/`POST /api/v1/heating/zones` | Lists the zones, or adds one: `{ "name": "Office", "sensorIds": ["office-temperature"], "valveIds": ["office-valve"] }` |
 | `GET`/`PUT`/`DELETE /api/v1/heating/zones/{id}` | Reads, changes or deletes a zone (its program, override and own holidays go with it) |
 | `PUT /api/v1/heating/zones/{id}/program` | Replaces the program: `[{ "days": ["Monday"], "time": "06:30", "level": "Comfort", "lead": true }]` |
 | `PUT /api/v1/heating/zones/{id}/hold` | `{ "temperature": 22, "until": "2026-12-09T23:00:00+02:00" }` |
@@ -105,9 +120,9 @@ everything above: levels, zones, weekly programs, holidays and the controller's 
 | `DELETE /api/v1/heating/zones/{id}/override` | Ends the hold or boost |
 | `GET`/`POST /api/v1/heating/holidays`, `PUT`/`DELETE …/{id}` | Holidays that have not ended; omit `zoneId` for every zone |
 
-Temperatures are 5–30 °C. A change that makes no sense, such as a duplicate zone name, an unknown sensor, two
-switching points on the same day and time, or a holiday that ends before it starts, answers 400 with the reason. An
-unknown zone or holiday answers 404. Each answer carries the error's `code` (`HEAT-0001`…, listed in
+Temperatures are 5–30 °C. A change that makes no sense, such as a duplicate zone name, an unknown sensor or valve,
+the boiler as a zone's valve, two switching points on the same day and time, or a holiday that ends before it
+starts, answers 400 with the reason. An unknown zone or holiday answers 404. Each answer carries the error's `code` (`HEAT-0001`…, listed in
 `Errors/Error.cs`).
 
 ## Export and import
@@ -120,7 +135,7 @@ Settings panel in the frontend has Export and Import buttons for it.
 | `GET /api/v1/settings/export` | The whole configuration as JSON (`version` 1) |
 | `POST /api/v1/settings/import` | Replaces the configuration with an exported one; answers what changed and any warnings |
 
-The file holds the controller settings, levels, zones (sensors, minimum, own levels, program), every holiday (a
+The file holds the controller settings, levels, zones (sensors, valves, minimum, own levels, program), every holiday (a
 zone's holiday names its zone), each sensor's enabled flag and each actuator's kind. Sensors and actuators are
 referred to by logical id, so the links carry over between machines that read the same Home Assistant.
 
@@ -129,7 +144,8 @@ Import is all or nothing, in one transaction:
 - Zones and holidays are **replaced**: ones not in the file are deleted, and running holds and boosts end with them.
 - The heating's **on/off switch is never imported**: it stays as it is on the target, so an import cannot start
   the boiler on its own.
-- Sensors and actuators the target does not have are skipped, with a warning, and so is a zone's link to them. A
+- Sensors and actuators the target does not have are skipped, with a warning, and so is a zone's link to them
+  (a valve that is the boiler on the target too). Files exported before zones had valves import without valves. A
   boiler actuator the target does not have falls back to the actuator of kind Boiler. Sensors and actuators the
   file does not mention are left alone.
 - A file that makes no sense (another version, an unknown time zone, two zones with one name, a holiday for a zone

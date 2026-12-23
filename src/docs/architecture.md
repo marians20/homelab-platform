@@ -574,7 +574,7 @@ erDiagram
         string logical_id UK
         string entity_id
         string name
-        string kind "Boiler or null"
+        string kind "Boiler, Valve or null"
         bool missing
     }
     heating_zones {
@@ -585,6 +585,10 @@ erDiagram
     heating_zone_sensors {
         int zone_id FK
         int sensor_id FK
+    }
+    heating_zone_valves {
+        int zone_id FK
+        int actuator_id FK
     }
     heating_zone_levels {
         int zone_id FK
@@ -637,10 +641,13 @@ erDiagram
         string target_source
         bool lead_demand
         bool guard_demand
+        bool valves_open "null = no valves"
     }
 
     heating_zones ||--o{ heating_zone_sensors : has
     temperature_sensors ||--o{ heating_zone_sensors : "is in"
+    heating_zones ||--o{ heating_zone_valves : "opens"
+    actuators ||--o{ heating_zone_valves : "is the valve of"
     heating_zones ||--o{ heating_zone_levels : "overrides level"
     heating_zones ||--o{ heating_switch_points : "weekly program"
     heating_zones ||--o| heating_overrides : "hold or boost"
@@ -652,10 +659,10 @@ erDiagram
 | Group | Tables | Written by | Read by |
 |---|---|---|---|
 | Catalogs | `temperature_sensors`, `actuators` | discovery (Worker, or on demand through the Api); the Api sets an actuator's kind | everyone |
-| Heating setup | `heating_zones`, `heating_zone_sensors`, `heating_zone_levels`, `heating_switch_points`, `heating_overrides`, `heating_holidays`, `heating_levels`, `heating_settings` | Api | Worker (controller), Api |
+| Heating setup | `heating_zones`, `heating_zone_sensors`, `heating_zone_valves`, `heating_zone_levels`, `heating_switch_points`, `heating_overrides`, `heating_holidays`, `heating_levels`, `heating_settings` | Api | Worker (controller), Api |
 | Heating outcome | `heating_status`, `heating_zone_status` | Worker (controller) | Api (`heating/status`, `heating/targets`) |
 
-- **Deleting a zone** cascades to its sensors link, levels, program, override, holidays and status.
+- **Deleting a zone** cascades to its sensor and valve links, levels, program, override, holidays and status.
 - **Sensors and actuators are never deleted** by discovery, only flagged `missing`, so zones keep their links.
 - `heating_settings` and `heating_status` are single rows, enforced by a check constraint (`id = 1`), seeded by the
   migration. **Heating is seeded off.**

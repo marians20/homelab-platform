@@ -164,7 +164,8 @@ internal sealed class HeatingZones(
             z.Sensors.Select(s => s.LogicalId).Order(StringComparer.Ordinal).ToList(),
             z.LevelTemperatures.ToDictionary(l => l.Level, l => l.Temperature),
             ToProgram(z.SwitchPoints),
-            z.Override is { } o && o.Until > now ? new OverrideInfo(o.Kind, o.Temperature, o.Until) : null);
+            z.Override is { } o && o.Until > now ? new OverrideInfo(o.Kind, o.Temperature, o.Until) : null,
+            z.Valves.Select(a => a.LogicalId).Order(StringComparer.Ordinal).ToList());
 
     private static async Task<HeatingZone> FindAsync(HomelabDbContext db, int id, CancellationToken cancellationToken) =>
         await db.ZonesWithSchedule().SingleOrDefaultAsync(z => z.Id == id, cancellationToken)
@@ -199,10 +200,26 @@ internal sealed class HeatingZones(
             Throw.UnknownSensors(unknown);
         }
 
+        var valveIds = (zone.ValveIds ?? []).Distinct(StringComparer.Ordinal).ToList();
+        var valves = await db.Actuators.Where(a => valveIds.Contains(a.LogicalId)).ToListAsync(cancellationToken);
+        var unknownValves = valveIds.Except(valves.Select(a => a.LogicalId), StringComparer.Ordinal).ToList();
+        if (unknownValves.Count > 0)
+        {
+            Throw.UnknownValves(unknownValves);
+        }
+
+        var boilerId = (await db.SettingsAsync(cancellationToken)).BoilerActuatorId;
+        if (valves.FirstOrDefault(a => boilerId is null ? a.Kind == ActuatorKind.Boiler : a.LogicalId == boilerId) is { } boiler)
+        {
+            Throw.BoilerAsValve(boiler.LogicalId);
+        }
+
         row.Name = name;
         row.MinimumTemperature = zone.MinimumTemperature;
         row.Sensors.Clear();
         row.Sensors.AddRange(sensors);
+        row.Valves.Clear();
+        row.Valves.AddRange(valves);
 
         // Updated in place: removing a level and adding it back under the same key would clash in the change tracker.
         row.LevelTemperatures.RemoveAll(l => !levels.ContainsKey(l.Level));

@@ -14,6 +14,9 @@ public sealed class HeatingZone
     /// <summary>Gets or sets the sensors whose average is the zone's temperature.</summary>
     public List<TemperatureSensor> Sensors { get; set; } = [];
 
+    /// <summary>Gets or sets the valves that open while the zone asks for heat. Several zones may share a valve.</summary>
+    public List<Actuator> Valves { get; set; } = [];
+
     /// <summary>Gets or sets the levels this zone heats to a temperature of its own.</summary>
     public List<HeatingZoneLevel> LevelTemperatures { get; set; } = [];
 

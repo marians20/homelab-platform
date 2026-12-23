@@ -85,7 +85,11 @@ export function SchedulePage() {
   const holidays = useQuery({ queryKey: heatingHolidaysQueryKey, queryFn: getHeatingHolidays })
   const settings = useQuery({ queryKey: heatingSettingsQueryKey, queryFn: getHeatingSettings })
   const sensors = useQuery({ queryKey: sensorsQueryKey, queryFn: getSensors, enabled: panel?.kind === 'zone' })
-  const actuators = useQuery({ queryKey: actuatorsQueryKey, queryFn: getActuators, enabled: panel?.kind === 'settings' })
+  const actuators = useQuery({
+    queryKey: actuatorsQueryKey,
+    queryFn: getActuators,
+    enabled: panel?.kind === 'settings' || panel?.kind === 'zone',
+  })
 
   const change = useMutation({
     mutationFn: (c: Change) => c.run(),
@@ -254,6 +258,8 @@ export function SchedulePage() {
           <ZonePanel
             zone={panel?.kind === 'zone' ? panel.zone : null}
             sensors={sensors.data ?? []}
+            actuators={actuators.data ?? []}
+            boilerId={settings.data?.boilerActuatorId ?? null}
             levels={levels.data}
             busy={change.isPending}
             error={error}

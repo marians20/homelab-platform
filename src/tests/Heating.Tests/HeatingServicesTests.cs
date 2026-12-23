@@ -98,6 +98,38 @@ public sealed class HeatingServicesTests(PostgresFixture postgres) : IClassFixtu
     }
 
     [Fact]
+    public async Task Zones_get_valves_and_may_share_them()
+    {
+        await using var services = await CreateAsync();
+        await PostgresFixture.AddValvesAsync(services, "upstairs-valve", "bathroom-valve");
+        var zones = Zones(services);
+
+        var bedroom = await zones.CreateAsync(new ZoneDefinition("Bedroom", ValveIds: ["upstairs-valve"]));
+        var bathroom = await zones.CreateAsync(new ZoneDefinition("Bathroom", ValveIds: ["upstairs-valve", "bathroom-valve", "upstairs-valve"]));
+        var changed = await zones.UpdateAsync(bedroom.Id, new ZoneDefinition("Bedroom", ValveIds: []));
+
+        Assert.Equal(["upstairs-valve"], bedroom.ValveIds);
+        Assert.Equal(["bathroom-valve", "upstairs-valve"], bathroom.ValveIds);
+        Assert.Equivalent(bathroom, await zones.GetAsync(bathroom.Id), strict: true);
+        Assert.Empty(changed.ValveIds);
+    }
+
+    [Fact]
+    public async Task An_unknown_valve_or_the_boiler_as_a_valve_is_refused()
+    {
+        await using var services = await CreateAsync();
+        var zones = Zones(services);
+
+        var unknown = await Assert.ThrowsAsync<ValidationException>(() => zones.CreateAsync(new ZoneDefinition("Office", ValveIds: ["attic-valve"])));
+        var boiler = await Assert.ThrowsAsync<ValidationException>(() => zones.CreateAsync(new ZoneDefinition("Office", ValveIds: ["centrala"])));
+
+        Assert.Equal(Heating.Errors.Error.UnknownValves.Code, unknown.Code);
+        Assert.Contains("attic-valve", unknown.Message);
+        Assert.Equal(Heating.Errors.Error.BoilerAsValve.Code, boiler.Code);
+        Assert.Empty(await zones.ListAsync());
+    }
+
+    [Fact]
     public async Task SetProgramAsync_replaces_the_program_and_refuses_two_points_at_the_same_time()
     {
         await using var services = await CreateAsync();
