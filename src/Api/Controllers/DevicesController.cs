@@ -1,4 +1,6 @@
+using Accounts;
 using HomeAssistantBridge.Abstractions;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Controllers;
@@ -8,6 +10,7 @@ namespace Api.Controllers;
 public class DevicesController(IDeviceCatalog deviceCatalog) : ControllerBase
 {
     /// <summary>Lists the Home Assistant devices with their entities and current states.</summary>
+    [Authorize(Policy = Policies.Operator)]
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<Device>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]

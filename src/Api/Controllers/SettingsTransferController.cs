@@ -1,4 +1,6 @@
+using Accounts;
 using Heating;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Controllers;
@@ -13,6 +15,7 @@ public class SettingsTransferController(ISettingsTransfer transfer) : Controller
     /// and which actuator is the boiler. Holds and boosts are not exported.
     /// </summary>
     /// <param name="cancellationToken">Cancels the call.</param>
+    [Authorize(Policy = Policies.Operator)]
     [HttpGet("export")]
     [ProducesResponseType<SettingsFile>(StatusCodes.Status200OK)]
     public async Task<ActionResult<SettingsFile>> Export(CancellationToken cancellationToken) =>
@@ -24,6 +27,7 @@ public class SettingsTransferController(ISettingsTransfer transfer) : Controller
     /// </summary>
     /// <param name="file">An exported configuration.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
+    [Authorize(Policy = Policies.Administrator)]
     [HttpPost("import")]
     [ProducesResponseType<SettingsImportResult>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]

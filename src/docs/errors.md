@@ -15,13 +15,16 @@ file of each project; see [ErrorReporting](../libs/ErrorReporting/README.md) for
 |---|---|
 | `HA` | [HomeAssistantBridge](../modules/HomeAssistantBridge/README.md): reading sensors, switches and devices from Home Assistant |
 | `HEAT` | [Heating](../modules/Heating/README.md): zones, programs, holidays, settings, import |
+| `ACC` | [Accounts](../modules/Accounts/README.md): sign-in, accounts and roles |
 | `ACT` | [Actuators](../modules/Actuators/README.md): switches the platform drives |
 | `DB` | Persistence: the database |
 | `CFG` | [ConfigurationPlaceholders](../libs/ConfigurationPlaceholders/README.md): configuration at startup |
 
 The HTTP column is what the Api answers. A Home Assistant failure is an upstream failure: **503** when trying again
 later may help, **502** when it will not without a fix. Startup errors (`DB`, `CFG`) stop the app before it serves
-any request; 500 is what the Api would answer if one ever reached it.
+any request; 500 is what the Api would answer if one ever reached it. A refused sign-in is **401** (an
+`UnauthorizedException`). A caller who is signed in but may not do something gets a plain **403** from the policy
+check, with no code.
 
 ## Home Assistant (`HA`)
 
@@ -81,6 +84,28 @@ any request; 500 is what the Api would answer if one ever reached it.
 | `HEAT-0017` | HolidayZoneNotFound | 400 | There is no heating zone {ZoneId}. | A holiday names a zone that does not exist. A 400, unlike `HEAT-0001`: the zone is in the body, not the URL. |
 | `HEAT-0018` | UnknownValves | 400 | Unknown valves: {Actuators}. | A zone names valves that are not in the actuator catalog. Run actuator discovery, or check the ids. |
 | `HEAT-0019` | BoilerAsValve | 400 | '{ActuatorId}' is the boiler; it cannot be a zone's valve. | A zone names the boiler actuator (the one in the settings, else the one of kind Boiler) as one of its valves. |
+
+## Accounts (`ACC`)
+
+| Code | Name | HTTP | Message | Explanation |
+|---|---|---|---|---|
+| `ACC-0001` | EmailTaken | 400 | An account with the email '{Email}' already exists. | Registering with an email that has an account. Sign in instead. |
+| `ACC-0002` | AccountRejected | 400 | The account was not saved: {Reasons} | Identity refused the account, most often a password shorter than 10 characters. `{Reasons}` is its own text. Also raised when a role change could not be saved. |
+| `ACC-0003` | WrongCredentials | 401 | Wrong email or password. | The email has no account, or the password is wrong. The message does not say which, on purpose. Each wrong password counts toward the lockout. |
+| `ACC-0004` | LockedOut | 401 | Too many failed sign-ins: try again in a few minutes. | Five wrong passwords in a row lock the account for 15 minutes. |
+| `ACC-0005` | UserNotFound | 404 | There is no account {UserId}. | The account in the URL of `PUT users/{id}/role` or `DELETE users/{id}` does not exist, or was deleted. |
+| `ACC-0006` | LastAdmin | 400 | '{User}' is the last admin: make someone else admin first. | A role change or a delete that would leave no admin. Give another account the Admin role first. |
+| `ACC-0007` | OwnAccount | 400 | You cannot change or delete your own account here. | An admin tried to change the role of, or delete, the account they are signed in with. Ask another admin. |
+| `ACC-0008` | UnknownProvider | 404 | Sign-in with '{Provider}' is not set up. | `GET auth/external/{provider}` names a provider that is not Google, GitHub or Facebook, or has no client id and secret in the settings. |
+| `ACC-0009` | UnknownRole | 400 | '{Role}' is not a role; use Admin, User or Guest. | `PUT users/{id}/role` names another role. Send `null` to make an account wait for approval. |
+| `ACC-0010` | ReturnUrlNotAllowed | 400 | The return address '{Url}' is not allowed. | `returnUrl` of a provider sign-in is not a path on the site, nor an address on the site's origin or in `Cors:AllowedOrigins`. |
+| `ACC-0011` | ExternalEmailTaken | `loginError` | An account with the email '{Email}' already exists. Sign in to it, then connect {Provider} from the account menu. | A provider sign-in whose email belongs to another account. Accounts are never merged by email. |
+| `ACC-0012` | ExternalLoginFailed | `loginError` | Sign-in with {Provider} did not complete. | The provider's answer could not be used, the account could not be created, or the person who asked to connect a provider is no longer signed in. |
+| `ACC-0013` | ExternalLoginTaken | `loginError` | This {Provider} login already belongs to another account. | Connecting a provider login that another account already has. |
+
+`ACC-0011` to `ACC-0013` happen while the browser is moving between the Api and a provider, so there is no HTTP
+answer to put them in. The Api sends the browser back to the return address with the message in the query parameter
+`loginError` (and no `code`), and the login screen shows it.
 
 ## Actuators (`ACT`)
 

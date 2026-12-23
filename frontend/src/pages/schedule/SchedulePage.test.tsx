@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HeatingSettings, Holiday, Zone } from '../../api/heating'
-import { renderWithProviders } from '../../test/render'
+import { renderWithProviders, signedInAs } from '../../test/render'
 import { SchedulePage } from './SchedulePage'
 
 const weekdays: Zone['program'][number]['days'] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
@@ -250,5 +250,15 @@ describe('SchedulePage', () => {
     await userEvent.click(panel.getByRole('button', { name: 'Save settings' }))
 
     expect(bodyOf(sent('PUT')[0])).toEqual({ ...settings, turnOnBelow: 0.5 })
+  })
+})
+
+describe('SchedulePage for a user', () => {
+  it('offers no controller settings, which are for administrators', async () => {
+    renderWithProviders(<SchedulePage />, { me: signedInAs('User') })
+
+    await screen.findByRole('article', { name: 'Living Room' })
+    expect(screen.getByRole('button', { name: 'Add zone' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Controller settings' })).not.toBeInTheDocument()
   })
 })

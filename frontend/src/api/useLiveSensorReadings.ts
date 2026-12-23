@@ -16,7 +16,7 @@ export type LiveStatus = 'connecting' | 'live' | 'offline'
 
 /**
  * Keeps the sensor list and the loaded histories fresh with the readings the Api pushes over /hubs/sensors, and
- * reports the connection state.
+ * reports the connection state. Sends the session cookie; it is used only inside the signed-in app.
  * Reconnects on its own; after a reconnect the list is refetched, since readings may have been missed.
  */
 export function useLiveSensorReadings(): LiveStatus {
@@ -25,7 +25,7 @@ export function useLiveSensorReadings(): LiveStatus {
 
   useEffect(() => {
     const connection = new HubConnectionBuilder()
-      .withUrl(`${apiUrl}/hubs/sensors`)
+      .withUrl(`${apiUrl}/hubs/sensors`, { withCredentials: true })
       .withAutomaticReconnect()
       .configureLogging(LogLevel.Warning)
       .build()

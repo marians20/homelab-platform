@@ -158,6 +158,15 @@ services:
       RabbitMq__Password: ${RABBITMQ_PASSWORD}
       Observability__OtlpEndpoint: http://otel-collector:4317
       OTEL_METRIC_EXPORT_INTERVAL: 30000   # ms; the default is 60000. Prometheus scrapes every 30 s
+      # Sign-in: the first admin, and the providers (each is off while its id or secret is empty).
+      Accounts__Admin__Email: ${ADMIN_EMAIL:-}
+      Accounts__Admin__Password: ${ADMIN_PASSWORD:-}
+      Accounts__Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Accounts__Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Accounts__GitHub__ClientId: ${GITHUB_CLIENT_ID:-}
+      Accounts__GitHub__ClientSecret: ${GITHUB_CLIENT_SECRET:-}
+      Accounts__Facebook__ClientId: ${FACEBOOK_APP_ID:-}
+      Accounts__Facebook__ClientSecret: ${FACEBOOK_APP_SECRET:-}
     ports:
       - "5080:8080"   # 5000 is taken by macOS AirPlay Receiver
 

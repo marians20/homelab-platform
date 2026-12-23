@@ -13,6 +13,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { discoverSensors, getSensors, sensorsQueryKey, type DiscoveryResult } from '../../api/sensors'
 import { useLiveSensorReadings } from '../../api/useLiveSensorReadings'
+import { useAuth } from '../../auth/useAuth'
 import { Loader } from '../../components/Loader'
 import { groupByArea } from '../../utils/groupByArea'
 import { useNow } from '../../utils/useNow'
@@ -26,6 +27,8 @@ export function DashboardPage() {
   const live = useLiveSensorReadings()
   const now = useNow(30_000)
   const [discovered, setDiscovered] = useState<DiscoveryResult | null>(null)
+  // Discovery sets the house up: administrators only.
+  const { isAdmin } = useAuth()
 
   const discover = useMutation({
     mutationFn: discoverSensors,
@@ -51,14 +54,16 @@ export function DashboardPage() {
             </IconButton>
           </span>
         </Tooltip>
-        <Button
-          variant="contained"
-          startIcon={<RadarIcon />}
-          loading={discover.isPending}
-          onClick={() => discover.mutate()}
-        >
-          Discover sensors
-        </Button>
+        {isAdmin && (
+          <Button
+            variant="contained"
+            startIcon={<RadarIcon />}
+            loading={discover.isPending}
+            onClick={() => discover.mutate()}
+          >
+            Discover sensors
+          </Button>
+        )}
       </Stack>
 
       {discover.isError && (
@@ -81,7 +86,12 @@ export function DashboardPage() {
           Could not load the sensors: {sensors.error.message}
         </Alert>
       ) : areas.length === 0 ? (
-        <Alert severity="info">No sensors yet. Run a discovery to find the temperature sensors in Home Assistant.</Alert>
+        <Alert severity="info">
+          No sensors yet.{' '}
+          {isAdmin
+            ? 'Run a discovery to find the temperature sensors in Home Assistant.'
+            : 'An administrator has to run a discovery.'}
+        </Alert>
       ) : (
         <Stack spacing={4}>
           {areas.map(([area, list]) => (

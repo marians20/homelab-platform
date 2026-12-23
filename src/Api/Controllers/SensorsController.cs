@@ -1,7 +1,9 @@
+using Accounts;
 using Api.Mappers;
 using System.ComponentModel.DataAnnotations;
 using Api.Models;
 using HomeAssistantBridge.Abstractions;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SensorCatalog;
 
@@ -12,6 +14,7 @@ namespace Api.Controllers;
 public class SensorsController(ISensorCatalog catalog, ISensorReader reader, TimeProvider time) : ControllerBase
 {
     /// <summary>Lists the catalog's temperature sensors with their current values.</summary>
+    [Authorize(Policy = Policies.Viewer)]
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<SensorResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
@@ -26,6 +29,7 @@ public class SensorsController(ISensorCatalog catalog, ISensorReader reader, Tim
     /// Finds the temperature sensors in Home Assistant and updates the catalog: new ones are added enabled,
     /// ones that are gone are flagged as missing.
     /// </summary>
+    [Authorize(Policy = Policies.Administrator)]
     [HttpPost("discover")]
     [ProducesResponseType<DiscoveryResult>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
@@ -40,6 +44,7 @@ public class SensorsController(ISensorCatalog catalog, ISensorReader reader, Tim
     /// <param name="id">Logical sensor id, e.g. <c>kitchen-thermometer-temperature</c>.</param>
     /// <param name="hours">How far back to go, 1 to 168 (a week).</param>
     /// <param name="cancellationToken">Cancels the call.</param>
+    [Authorize(Policy = Policies.Viewer)]
     [HttpGet("{id}/history")]
     [ProducesResponseType<IReadOnlyList<SensorHistoryPointResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]

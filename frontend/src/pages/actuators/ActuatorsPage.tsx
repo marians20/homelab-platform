@@ -19,6 +19,7 @@ import {
   type ActuatorKind,
 } from '../../api/actuators'
 import { getHeatingSettings, getHeatingZones, heatingSettingsQueryKey, heatingZonesQueryKey } from '../../api/heating'
+import { useAuth } from '../../auth/useAuth'
 import { Loader } from '../../components/Loader'
 import { groupByArea } from '../../utils/groupByArea'
 import { ActuatorCard } from './ActuatorCard'
@@ -37,6 +38,8 @@ export function ActuatorsPage() {
   const heating = useQuery({ queryKey: heatingSettingsQueryKey, queryFn: getHeatingSettings })
   const zones = useQuery({ queryKey: heatingZonesQueryKey, queryFn: getHeatingZones })
   const [message, setMessage] = useState<{ severity: 'success' | 'error'; text: string } | null>(null)
+  // Discovery and the kinds set the house up: administrators only.
+  const { isAdmin } = useAuth()
 
   const change = useMutation({
     mutationFn: (c: Change) => ('on' in c ? setActuatorState(c.id, c.on) : setActuatorKind(c.id, c.kind)),
@@ -81,9 +84,11 @@ export function ActuatorsPage() {
         <Typography variant="h5" component="h1" sx={{ flexGrow: 1 }}>
           Actuators
         </Typography>
-        <Button variant="contained" startIcon={<RadarIcon />} loading={discover.isPending} onClick={() => discover.mutate()}>
-          Discover switches
-        </Button>
+        {isAdmin && (
+          <Button variant="contained" startIcon={<RadarIcon />} loading={discover.isPending} onClick={() => discover.mutate()}>
+            Discover switches
+          </Button>
+        )}
       </Stack>
 
       {actuators.isPending ? (
@@ -100,7 +105,10 @@ export function ActuatorsPage() {
           Could not load the actuators: {actuators.error.message}
         </Alert>
       ) : sections.length === 0 ? (
-        <Alert severity="info">No actuators yet. Run a discovery to find the switches in Home Assistant.</Alert>
+        <Alert severity="info">
+          No actuators yet.{' '}
+          {isAdmin ? 'Run a discovery to find the switches in Home Assistant.' : 'An administrator has to run a discovery.'}
+        </Alert>
       ) : (
         <Stack spacing={4}>
           {sections.map(([title, list]) => (
@@ -115,6 +123,7 @@ export function ActuatorsPage() {
                       actuator={actuator}
                       busy={busyId === actuator.id}
                       controlledByHeating={isControlledByHeating(actuator)}
+                      canSetKind={isAdmin}
                       onSwitch={(a, on) => change.mutate({ id: a.id, on })}
                       onKindChange={(a, kind) => change.mutate({ id: a.id, kind })}
                     />

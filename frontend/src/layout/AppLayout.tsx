@@ -20,7 +20,10 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import { useIsFetching, useIsMutating } from '@tanstack/react-query'
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
+import { LoginErrorSnackbar } from '../auth/LoginErrorSnackbar'
+import { useAuth } from '../auth/useAuth'
 import { SettingsPanel } from '../settings/SettingsPanel'
+import { AccountMenu } from './AccountMenu'
 import { HeatingIndicator } from './HeatingIndicator'
 import { navigation } from './navigation'
 import { usePinnedNavigation } from './usePinnedNavigation'
@@ -32,8 +35,9 @@ const miniWidth = 64
 const labels = '& .MuiListItemText-root, & .nav-title'
 
 /**
- * The page frame: a top bar, the navigation drawer on the left and the page in the main zone. A thin progress bar
- * under the top bar shows while any Api call is running.
+ * The page frame: a top bar with the account menu, the navigation drawer on the left (only the pages the account's
+ * role may open) and the page in the main zone. A thin progress bar under the top bar shows while any Api call is
+ * running.
  *
  * On desktop the drawer is either pinned open, beside the page, or collapsed to its icons. Hovering or tabbing into
  * the collapsed drawer opens it over the page, without moving the page. On phones it slides out from the menu button.
@@ -44,6 +48,8 @@ export function AppLayout() {
   const [pinned, setPinned] = usePinnedNavigation()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const { role } = useAuth()
+  const pages = navigation.filter(item => role !== null && item.roles.includes(role))
   // Background polls (meta.background) do not light the activity line, or it would flash every 30 s.
   const busy = useIsFetching({ predicate: q => q.meta?.background !== true }) + useIsMutating() > 0
 
@@ -63,7 +69,7 @@ export function AppLayout() {
       </Toolbar>
       <Divider />
       <List component="nav" aria-label="Main" sx={{ px: 1 }}>
-        {navigation.map(item => (
+        {pages.map(item => (
           <ListItemButton
             key={item.path}
             component={NavLink}
@@ -113,6 +119,7 @@ export function AppLayout() {
               <SettingsIcon />
             </IconButton>
           </Tooltip>
+          <AccountMenu />
         </Toolbar>
         <LinearProgress
           aria-hidden={!busy}
@@ -164,6 +171,7 @@ export function AppLayout() {
       </Box>
 
       <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <LoginErrorSnackbar />
     </Box>
   )
 }

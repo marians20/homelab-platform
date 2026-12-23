@@ -1,13 +1,22 @@
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using Accounts;
 using Actuators;
 using ErrorReporting;
 using Heating;
 using HomeAssistantBridge.Abstractions;
+using System.Xml.Linq;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Persistence.Entities;
 using SensorCatalog;
 using ActuatorError = Actuators.Errors.Error;
@@ -35,6 +44,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public FakeHeatingHolidays HeatingHolidays { get; } = new();
 
     public FakeSettingsTransfer SettingsTransfer { get; } = new();
+
+    public FakeAccounts Accounts { get; } = new();
+
+    public FakeUserAdministration Users { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -66,10 +79,61 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<ISettingsTransfer>(SettingsTransfer);
             services.RemoveAll<ISensorCatalog>();
             services.AddSingleton<ISensorCatalog>(SensorCatalog);
-            var migrator = services.Single(d => d.ServiceType == typeof(IHostedService)
-                && d.ImplementationType?.Name == "DatabaseMigrator");
-            services.Remove(migrator);
+            services.RemoveAll<IAccounts>();
+            services.AddSingleton<IAccounts>(Accounts);
+            services.RemoveAll<IUserAdministration>();
+            services.AddSingleton<IUserAdministration>(Users);
+            // Each would reach for the database at startup, which is not there.
+            foreach (var name in new[] { "DatabaseMigrator", "AdminBootstrapper" })
+            {
+                services.Remove(services.Single(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType?.Name == name));
+            }
+
+            // The keys that protect cookies live in the database too; the host would retry it for a minute at startup.
+            services.Configure<KeyManagementOptions>(keys => keys.XmlRepository = new InMemoryKeyRepository());
+
+            // Signed in by the X-Test-Role header, as Admin when it is missing; the real policies decide.
+            services.AddAuthentication(TestAuthHandler.SchemeName)
+                .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, null);
+            services.PostConfigure<AuthenticationOptions>(options =>
+            {
+                options.DefaultScheme = TestAuthHandler.SchemeName;
+                options.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
+                options.DefaultChallengeScheme = TestAuthHandler.SchemeName;
+                options.DefaultForbidScheme = TestAuthHandler.SchemeName;
+                options.DefaultSignInScheme = TestAuthHandler.SchemeName;
+            });
         });
+    }
+}
+
+/// <summary>
+/// Signs the request in as the role in the <c>X-Test-Role</c> header: <c>Admin</c>, <c>User</c>, <c>Guest</c>,
+/// <c>Pending</c> (signed in, no role) or <c>Anonymous</c> (not signed in). Without the header: Admin.
+/// </summary>
+public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    public const string SchemeName = "Test";
+
+    public const string Header = "X-Test-Role";
+
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        var role = Request.Headers[Header].FirstOrDefault() ?? Role.Admin;
+        if (role == "Anonymous")
+        {
+            return Task.FromResult(AuthenticateResult.NoResult());
+        }
+
+        List<Claim> claims = [new(ClaimTypes.NameIdentifier, "1"), new(ClaimTypes.Name, $"Test {role}")];
+        if (role != "Pending")
+        {
+            claims.Add(new Claim(ClaimTypes.Role, role));
+        }
+
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName));
+        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName)));
     }
 }
 
@@ -155,4 +219,14 @@ public sealed class FakeActuatorCatalog : IActuatorCatalog
         Items[index] = change(Items[index]);
         return Items[index];
     }
+}
+
+/// <summary>Data protection keys kept in memory, for a host without a database.</summary>
+public sealed class InMemoryKeyRepository : IXmlRepository
+{
+    private readonly List<XElement> _keys = [];
+
+    public IReadOnlyCollection<XElement> GetAllElements() => _keys.ToList();
+
+    public void StoreElement(XElement element, string friendlyName) => _keys.Add(element);
 }

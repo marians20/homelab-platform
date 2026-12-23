@@ -168,6 +168,9 @@ const send = <T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown
 export const updateHeatingSettings = (settings: HeatingSettings) =>
   send<HeatingSettings>('PUT', '/api/v1/heating/settings', settings)
 
+/** Turns the heating on or off; the other settings stay as they are. */
+export const setHeatingEnabled = (enabled: boolean) => send<HeatingSettings>('PUT', '/api/v1/heating/enabled', { enabled })
+
 export const holdZone = (id: number, temperature: number, until: string) =>
   send<Zone>('PUT', `/api/v1/heating/zones/${id}/hold`, { temperature, until })
 

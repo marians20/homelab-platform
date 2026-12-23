@@ -1,10 +1,16 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Persistence.Entities;
 
 namespace Persistence;
 
-/// <summary>The platform's Postgres database. Tables and columns are snake_case.</summary>
-public sealed class HomelabDbContext(DbContextOptions<HomelabDbContext> options) : DbContext(options)
+/// <summary>
+/// The platform's Postgres database. Tables and columns are snake_case. Also holds the accounts (ASP.NET Core
+/// Identity) and the keys that protect the sign-in cookies, so a restart does not sign everyone out.
+/// </summary>
+public sealed class HomelabDbContext(DbContextOptions<HomelabDbContext> options)
+    : IdentityDbContext<User, Role, int>(options), IDataProtectionKeyContext
 {
     public DbSet<TemperatureSensor> TemperatureSensors => Set<TemperatureSensor>();
 
@@ -26,6 +32,13 @@ public sealed class HomelabDbContext(DbContextOptions<HomelabDbContext> options)
 
     public DbSet<HeatingZoneStatus> HeatingZoneStatuses => Set<HeatingZoneStatus>();
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(HomelabDbContext).Assembly);
+    /// <inheritdoc />
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        // Identity's own model first; the configurations below rename its tables.
+        base.OnModelCreating(builder);
+        builder.ApplyConfigurationsFromAssembly(typeof(HomelabDbContext).Assembly);
+    }
 }

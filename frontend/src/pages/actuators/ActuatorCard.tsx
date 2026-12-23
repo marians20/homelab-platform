@@ -18,6 +18,8 @@ interface ActuatorCardProps {
   busy: boolean
   /** Whether the heating controller owns this switch, so switching it by hand would be undone. */
   controlledByHeating: boolean
+  /** Whether the account may change the kind (administrators); otherwise the kind only shows. */
+  canSetKind: boolean
   onSwitch: (actuator: Actuator, on: boolean) => void
   onKindChange: (actuator: Actuator, kind: ActuatorKind | null) => void
 }
@@ -25,7 +27,7 @@ interface ActuatorCardProps {
 const stateColors = { On: 'success', Off: 'default', Unavailable: 'error', Unknown: 'warning' } as const
 
 /** An actuator: what it drives, its state, an on/off switch and what kind it is. */
-export function ActuatorCard({ actuator, busy, controlledByHeating, onSwitch, onKindChange }: ActuatorCardProps) {
+export function ActuatorCard({ actuator, busy, controlledByHeating, canSetKind, onSwitch, onKindChange }: ActuatorCardProps) {
   const boiler = actuator.kind === 'Boiler'
   const valve = actuator.kind === 'Valve'
   const canSwitch = !actuator.missing && !controlledByHeating && (actuator.state === 'On' || actuator.state === 'Off')
@@ -63,25 +65,36 @@ export function ActuatorCard({ actuator, busy, controlledByHeating, onSwitch, on
             <Chip size="small" color={stateColors[actuator.state ?? 'Unknown']} label={actuator.state ?? 'Unknown'} />
           )}
           {controlledByHeating && <Chip size="small" variant="outlined" color="warning" label="Controlled by heating" />}
-          <TextField
-            select
-            size="small"
-            label="Kind"
-            value={actuator.kind ?? ''}
-            disabled={busy}
-            onChange={e => onKindChange(actuator, (e.target.value || null) as ActuatorKind | null)}
-            slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
-            sx={{ ml: 'auto', minWidth: 140 }}
-          >
-            <MenuItem value="">
-              <em>Not set</em>
-            </MenuItem>
-            {actuatorKinds.map(kind => (
-              <MenuItem key={kind.value} value={kind.value}>
-                {kind.label}
+          {!canSetKind ? (
+            actuator.kind && (
+              <Chip
+                size="small"
+                variant="outlined"
+                label={actuatorKinds.find(k => k.value === actuator.kind)?.label ?? actuator.kind}
+                sx={{ ml: 'auto' }}
+              />
+            )
+          ) : (
+            <TextField
+              select
+              size="small"
+              label="Kind"
+              value={actuator.kind ?? ''}
+              disabled={busy}
+              onChange={e => onKindChange(actuator, (e.target.value || null) as ActuatorKind | null)}
+              slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
+              sx={{ ml: 'auto', minWidth: 140 }}
+            >
+              <MenuItem value="">
+                <em>Not set</em>
               </MenuItem>
-            ))}
-          </TextField>
+              {actuatorKinds.map(kind => (
+                <MenuItem key={kind.value} value={kind.value}>
+                  {kind.label}
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
         </Stack>
       </CardContent>
     </Card>

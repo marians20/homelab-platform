@@ -108,7 +108,8 @@ programs, holidays and the controller's settings. On the **Actuators** page, mar
 
 | Endpoint | Does |
 |---|---|
-| `GET`/`PUT /api/v1/heating/settings` | Reads or replaces the settings (every field is sent) |
+| `GET`/`PUT /api/v1/heating/settings` | Reads or replaces the settings (every field is sent). Replacing is for admins |
+| `PUT /api/v1/heating/enabled` | Turns heating on or off: `{ "enabled": true }`. The other settings are kept. For users and admins |
 | `GET`/`PUT /api/v1/heating/levels` | Reads the levels, or changes the ones sent: `{ "Comfort": 21.5 }` |
 | `GET /api/v1/heating/targets` | Every zone's target right now |
 | `GET /api/v1/heating/status` | What the controller last decided about the boiler, why, and each zone as it saw it |
@@ -119,6 +120,8 @@ programs, holidays and the controller's settings. On the **Actuators** page, mar
 | `PUT /api/v1/heating/zones/{id}/boost` | `{ "minutes": 60 }` |
 | `DELETE /api/v1/heating/zones/{id}/override` | Ends the hold or boost |
 | `GET`/`POST /api/v1/heating/holidays`, `PUT`/`DELETE …/{id}` | Holidays that have not ended; omit `zoneId` for every zone |
+
+Who may call what: everyone signed in with a role may read; changing levels, zones, programs, holidays, holds, boosts and the on/off switch is for users and admins; replacing the settings is for admins only. See [Accounts](../Accounts/README.md#roles-and-policies).
 
 Temperatures are 5–30 °C. A change that makes no sense, such as a duplicate zone name, an unknown sensor or valve,
 the boiler as a zone's valve, two switching points on the same day and time, or a holiday that ends before it

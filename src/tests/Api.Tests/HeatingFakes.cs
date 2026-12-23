@@ -24,6 +24,12 @@ public sealed class FakeHeatingSetup : IHeatingSetup
         return Task.FromResult(settings);
     }
 
+    public Task<HeatingSettingsInfo> SetEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
+    {
+        Settings = Settings with { Enabled = enabled };
+        return Task.FromResult(Settings);
+    }
+
     public Task<IReadOnlyDictionary<HeatingLevel, decimal>> GetLevelsAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyDictionary<HeatingLevel, decimal>>(Levels);
 

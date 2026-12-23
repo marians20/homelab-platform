@@ -1,4 +1,6 @@
+using Accounts;
 using Heating;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Controllers;
@@ -9,6 +11,7 @@ namespace Api.Controllers;
 public class HeatingZonesController(IHeatingZones zones) : ControllerBase
 {
     /// <summary>Lists the zones.</summary>
+    [Authorize(Policy = Policies.Viewer)]
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<ZoneInfo>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<ZoneInfo>>> List(CancellationToken cancellationToken) =>
@@ -17,6 +20,7 @@ public class HeatingZonesController(IHeatingZones zones) : ControllerBase
     /// <summary>Reads one zone.</summary>
     /// <param name="id">The zone's id.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
+    [Authorize(Policy = Policies.Viewer)]
     [HttpGet("{id:int}")]
     [ProducesResponseType<ZoneInfo>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -26,6 +30,7 @@ public class HeatingZonesController(IHeatingZones zones) : ControllerBase
     /// <summary>Adds a zone, with an empty program.</summary>
     /// <param name="zone">Its name, minimum (16 °C if left out), sensors and level temperatures of its own.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
+    [Authorize(Policy = Policies.Operator)]
     [HttpPost]
     [ProducesResponseType<ZoneInfo>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -39,6 +44,7 @@ public class HeatingZonesController(IHeatingZones zones) : ControllerBase
     /// <param name="id">The zone's id.</param>
     /// <param name="zone">What the zone is now.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
+    [Authorize(Policy = Policies.Operator)]
     [HttpPut("{id:int}")]
     [ProducesResponseType<ZoneInfo>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -49,6 +55,7 @@ public class HeatingZonesController(IHeatingZones zones) : ControllerBase
     /// <summary>Deletes a zone, with its program, override and the holidays set for it alone.</summary>
     /// <param name="id">The zone's id.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
+    [Authorize(Policy = Policies.Operator)]
     [HttpDelete("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -65,6 +72,7 @@ public class HeatingZonesController(IHeatingZones zones) : ControllerBase
     /// <param name="id">The zone's id.</param>
     /// <param name="program">The switching points; empty to clear the program.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
+    [Authorize(Policy = Policies.Operator)]
     [HttpPut("{id:int}/program")]
     [ProducesResponseType<ZoneInfo>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -76,6 +84,7 @@ public class HeatingZonesController(IHeatingZones zones) : ControllerBase
     /// <param name="id">The zone's id.</param>
     /// <param name="hold">The temperature and the end.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
+    [Authorize(Policy = Policies.Operator)]
     [HttpPut("{id:int}/hold")]
     [ProducesResponseType<ZoneInfo>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -87,6 +96,7 @@ public class HeatingZonesController(IHeatingZones zones) : ControllerBase
     /// <param name="id">The zone's id.</param>
     /// <param name="boost">How long.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
+    [Authorize(Policy = Policies.Operator)]
     [HttpPut("{id:int}/boost")]
     [ProducesResponseType<ZoneInfo>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -97,6 +107,7 @@ public class HeatingZonesController(IHeatingZones zones) : ControllerBase
     /// <summary>Ends the zone's hold or boost; the schedule takes over again.</summary>
     /// <param name="id">The zone's id.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
+    [Authorize(Policy = Policies.Operator)]
     [HttpDelete("{id:int}/override")]
     [ProducesResponseType<ZoneInfo>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

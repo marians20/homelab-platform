@@ -19,9 +19,10 @@ import {
   heatingTargetsQueryKey,
   heatingZonesQueryKey,
   holdZone,
-  updateHeatingSettings,
+  setHeatingEnabled,
   type Zone,
 } from '../../api/heating'
+import { useAuth } from '../../auth/useAuth'
 import { Loader } from '../../components/Loader'
 import { useNow } from '../../utils/useNow'
 import { BoilerCard } from './BoilerCard'
@@ -45,11 +46,13 @@ export function HeatingPage() {
   const targets = useQuery({ queryKey: heatingTargetsQueryKey, queryFn: getHeatingTargets, refetchInterval })
   const [holding, setHolding] = useState<Zone | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Guests only look.
+  const readOnly = !useAuth().canOperate
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: heatingQueryKey })
 
   const toggle = useMutation({
-    mutationFn: (enabled: boolean) => updateHeatingSettings({ ...settings.data!, enabled }),
+    mutationFn: setHeatingEnabled,
     onSuccess: saved => {
       queryClient.setQueryData(heatingSettingsQueryKey, saved)
       void refresh()
@@ -100,6 +103,7 @@ export function HeatingPage() {
             status={status.data!}
             enabled={settings.data!.enabled}
             busy={toggle.isPending}
+            readOnly={readOnly}
             onEnabledChange={enabled => toggle.mutate(enabled)}
             now={now}
           />
@@ -119,6 +123,7 @@ export function HeatingPage() {
                       status={status.data!.zones.find(z => z.zoneId === zone.id)}
                       target={targets.data!.find(t => t.zoneId === zone.id)?.target}
                       busy={change.isPending && change.variables.zone.id === zone.id}
+                      readOnly={readOnly}
                       onHold={setHolding}
                       onBoost={(z, minutes) => change.mutate({ zone: z, boost: minutes })}
                       onCancel={z => change.mutate({ zone: z, cancel: true })}

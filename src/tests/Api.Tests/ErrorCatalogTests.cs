@@ -11,7 +11,7 @@ public sealed class ErrorCatalogTests
     [Fact]
     public void Every_project_has_its_catalog_checked()
     {
-        string[] expected = ["Actuators", "ConfigurationPlaceholders", "Heating", "HomeAssistantBridge", "Persistence"];
+        string[] expected = ["Accounts", "Actuators", "ConfigurationPlaceholders", "Heating", "HomeAssistantBridge", "Persistence"];
 
         Assert.Equal(expected, Errors.Select(e => e.Catalog.Assembly.GetName().Name!).Distinct().Order());
     }

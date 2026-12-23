@@ -46,6 +46,9 @@ internal static partial class HeatingLog
     [LoggerMessage(LogLevel.Information, "Heating settings changed: {@Settings}")]
     public static partial void SettingsChanged(this ILogger logger, HeatingSettingsInfo settings);
 
+    [LoggerMessage(LogLevel.Information, "Heating turned {State}")]
+    public static partial void HeatingSwitched(this ILogger logger, string state);
+
     [LoggerMessage(LogLevel.Information, "Heating levels changed: {@Levels}")]
     public static partial void LevelsChanged(this ILogger logger, IReadOnlyDictionary<HeatingLevel, decimal> levels);
 
